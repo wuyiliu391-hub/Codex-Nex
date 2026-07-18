@@ -760,10 +760,11 @@ function renderVoice(root) {
         t("voice.keepBarDesc"),
         switchEl("keepBar", v.keepBar !== false),
       ),
+      row(t("voice.tts"), t("voice.ttsDesc"), switchEl("tts", !!v.tts)),
       row(
         t("voice.dictionary"),
         t("voice.dictionaryDesc"),
-        inputEl("dictionary", v.dictionary || ""),
+        `<textarea class="settings-input" data-input="dictionary" rows="4">${escapeHtml(v.dictionary || "")}</textarea>`,
       ),
     ])}`;
   wireInputs(root, (patch) => savePreferences("voice", patch));
@@ -1015,11 +1016,44 @@ function renderConfiguration(root) {
   const deps = store.dependencies || [];
   root.innerHTML = `
     ${pageHead(t("configuration.title"))}
-    ${block(t("configuration.checks"), [`<div class="dependency-list">${deps.map((d) => `<div class="plugin-row"><div class="plugin-icon">${d.ok ? "?" : "?"}</div><div><div class="plugin-name">${escapeHtml(d.name)}</div><div class="plugin-desc">${escapeHtml(d.message || "")}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("configuration.empty"))}</div>`}</div>`])}`;
+    ${block(t("configuration.checks"), [
+      `
+      <div class="dependency-list">${
+        deps
+          .map(
+            (d) => `
+        <div class="plugin-row">
+          <div class="plugin-icon">${d.ok ? "?" : "?"}</div>
+          <div><div class="plugin-name">${escapeHtml(d.name)}</div><div class="plugin-desc">${escapeHtml(d.message || "")}</div></div>
+        </div>`,
+          )
+          .join("") ||
+        `<div class="settings-card site-empty">${escapeHtml(t("configuration.empty"))}</div>`
+      }</div>
+      ${button(t("configuration.refresh"), "refresh-deps")}
+    `,
+    ])}`;
+  root
+    .querySelector("[data-action='refresh-deps']")
+    ?.addEventListener("click", async () => {
+      store.dependencies = (await api()?.ListDependencyChecks?.()) || [];
+      renderConfiguration(root);
+    });
 }
 
 function renderPersonalization(root) {
   const p = pref("personalization", {});
+  const memories = store.memory || [];
+  const memoryRows = memories
+    .map(
+      (m) => `
+    <div class="plugin-row">
+      <div class="plugin-icon">M</div>
+      <div><div class="plugin-name">${escapeHtml(m.title || m.key || "Memory")}</div><div class="plugin-desc">${escapeHtml((m.content || "").substring(0, 80))}</div></div>
+      <button type="button" data-delete-memory="${m.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
+    </div>`,
+    )
+    .join("");
   root.innerHTML = `
     ${pageHead(t("personalization.title"))}
     ${block(t("personalization.personality"), [
@@ -1047,8 +1081,55 @@ function renderPersonalization(root) {
         t("personalization.memoryDesc"),
         switchEl("memoryEnabled", p.memoryEnabled !== false),
       ),
+    ])}
+    ${block(t("personalization.memories"), [
+      `
+      <div class="plugin-list">${memoryRows || `<div class="settings-card site-empty">${escapeHtml(t("personalization.noMemories"))}</div>`}</div>
+      ${button(t("personalization.addMemory"), "add-memory", "primary")}
+    `,
     ])}`;
   wireInputs(root, (patch) => savePreferences("personalization", patch));
+  root
+    .querySelector("[data-action='add-memory']")
+    ?.addEventListener("click", () => showMemoryForm(root));
+  root.querySelectorAll("[data-delete-memory]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await api()?.DeleteMemoryItem?.(b.dataset.deleteMemory);
+      await refreshStore();
+      renderPersonalization(root);
+    }),
+  );
+}
+
+function showMemoryForm(root) {
+  showModal(
+    t("personalization.addMemory"),
+    t("personalization.memoryDesc"),
+    `
+    ${row(t("personalization.memoryTitle"), "", inputEl("title", ""))}
+    ${row(t("personalization.memoryContent"), "", `<textarea class="settings-input" data-input="content" rows="4"></textarea>`)}
+  `,
+    [
+      { label: t("action.cancel") },
+      {
+        label: t("action.save"),
+        primary: true,
+        action: async (modal) => {
+          const get = (k) =>
+            modal.querySelector(`[data-input='${k}']`)?.value?.trim() || "";
+          const item = {
+            title: get("title") || "Memory",
+            content: get("content"),
+          };
+          await callAction(t("personalization.memorySaved"), () =>
+            requireApi("SaveMemoryItem").then((fn) => fn(item)),
+          );
+          await refreshStore();
+          renderPersonalization(root);
+        },
+      },
+    ],
+  );
 }
 
 function renderPets(root) {
@@ -1566,7 +1647,10 @@ function renderEnvironments(root) {
     <div class="plugin-row">
       <div class="plugin-icon">E</div>
       <div><div class="plugin-name">${escapeHtml(p.name)}</div><div class="plugin-desc">${escapeHtml(p.path || "")}</div></div>
-      <button type="button" data-edit-env="${p.id}">${escapeHtml(t("action.edit"))}</button>
+      <div class="provider-row-actions">
+        <button type="button" data-edit-env="${p.id}">${escapeHtml(t("action.edit"))}</button>
+        <button type="button" data-delete-env="${p.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
+      </div>
     </div>`,
     )
     .join("");
@@ -1592,6 +1676,15 @@ function renderEnvironments(root) {
       await savePreferences("environments", { projects });
       renderEnvironments(root);
     });
+  root.querySelectorAll("[data-delete-env]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const projects = (env.projects || []).filter(
+        (p) => p.id !== b.dataset.deleteEnv,
+      );
+      await savePreferences("environments", { projects });
+      renderEnvironments(root);
+    }),
+  );
 }
 
 function renderWorktrees(root) {
