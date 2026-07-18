@@ -1189,16 +1189,26 @@ function renderShortcuts(root) {
 }
 
 function renderPlugins(root) {
+  const plugins = store.plugins || [];
+  const pluginRows = plugins
+    .map(
+      (p) => `
+    <div class="plugin-row">
+      <div class="plugin-icon ${p.id}">${escapeHtml(p.logoLetter || p.name.slice(0, 1).toUpperCase())}</div>
+      <div><div class="plugin-name">${escapeHtml(p.name)}</div><div class="plugin-desc">${escapeHtml(p.desc || "")}</div></div>
+      <div class="provider-row-actions">
+        ${p.installed ? `<span>${escapeHtml(t("plugins.installed"))}</span>` : `<span></span>`}
+      </div>
+    </div>`,
+    )
+    .join("");
   const servers = store.mcpServers || [];
-  const rows = servers
+  const mcpRows = servers
     .map(
       (s) => `
     <div class="plugin-row">
       <div class="plugin-icon">M</div>
-      <div>
-        <div class="plugin-name">${escapeHtml(s.name)}</div>
-        <div class="plugin-desc">${escapeHtml(s.transport)}${s.command ? " ? " + escapeHtml(s.command) : ""}${s.enabled ? "" : " ? " + t("plugins.disabled")}</div>
-      </div>
+      <div><div class="plugin-name">${escapeHtml(s.name)}</div><div class="plugin-desc">${escapeHtml(s.transport)}${s.command ? " ? " + escapeHtml(s.command) : ""}${s.enabled ? "" : " ? " + t("plugins.disabled")}</div></div>
       <div class="provider-row-actions">
         <button type="button" data-edit-mcp="${s.id}">${escapeHtml(t("action.edit"))}</button>
         <button type="button" data-delete-mcp="${s.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
@@ -1208,9 +1218,14 @@ function renderPlugins(root) {
     .join("");
   root.innerHTML = `
     ${pageHead(t("plugins.title"))}
+    ${block(t("plugins.catalog"), [
+      `
+      <div class="plugin-list">${pluginRows || `<div class="settings-card site-empty">${escapeHtml(t("plugins.emptyCatalog"))}</div>`}</div>
+    `,
+    ])}
     ${block(t("plugins.mcpServers"), [
       `
-      <div class="plugin-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("plugins.empty"))}</div>`}</div>
+      <div class="plugin-list">${mcpRows || `<div class="settings-card site-empty">${escapeHtml(t("plugins.empty"))}</div>`}</div>
       ${button(t("plugins.addMcp"), "add-mcp", "primary")}
     `,
     ])}`;
@@ -1229,61 +1244,6 @@ function renderPlugins(root) {
       await refreshStore();
       renderPlugins(root);
     }),
-  );
-}
-
-function showMcpForm(root, id) {
-  const existing = id
-    ? (store.mcpServers || []).find((s) => s.id === id)
-    : null;
-  showModal(
-    existing ? t("plugins.editMcp") : t("plugins.addMcpTitle"),
-    t("plugins.addMcpDesc"),
-    `
-    ${row(t("plugins.mcpName"), "", inputEl("name", existing?.name || "", t("plugins.mcpName")))}
-    ${row(
-      t("plugins.mcpTransport"),
-      "",
-      selectEl(
-        "transport",
-        existing?.transport || "stdio",
-        [
-          { value: "stdio", label: "stdio" },
-          { value: "http", label: "http" },
-          { value: "sse", label: "sse" },
-        ],
-        "wide",
-      ),
-    )}
-    ${row(t("plugins.mcpCommand"), "", inputEl("command", existing?.command || ""))}
-    ${row(t("plugins.mcpUrl"), "", inputEl("serverUrl", existing?.serverUrl || ""))}
-  `,
-    [
-      { label: t("action.cancel") },
-      {
-        label: t("action.save"),
-        primary: true,
-        action: async (modal) => {
-          const get = (k) =>
-            modal
-              .querySelector(`[data-input='${k}'],[data-select='${k}']`)
-              ?.value?.trim() || "";
-          const entry = {
-            id: existing?.id || undefined,
-            name: get("name") || "MCP server",
-            transport: get("transport") || "stdio",
-            command: get("command"),
-            serverUrl: get("serverUrl"),
-            enabled: true,
-          };
-          await callAction(t("plugins.mcpSaved"), () =>
-            requireApi("SaveMCPServer").then((fn) => fn(entry)),
-          );
-          await refreshStore();
-          renderPlugins(root);
-        },
-      },
-    ],
   );
 }
 
