@@ -884,6 +884,9 @@ function openProviderEditor(root, providerId) {
     ${blockCustom(t("account.models"), `<div class="provider-models">${modelChips}<input type="text" class="settings-input" data-model-add placeholder="${escapeHtml(t("account.addModel"))}" /></div>`)}
     ${row(t("account.contextWindow"), "", numberEl("contextWindow", d.contextWindow, 1, 10000000))}
     ${row(t("account.maxOutputTokens"), "", numberEl("maxOutputTokens", d.maxOutputTokens, 1, 10000000))}
+    <div class="provider-url-row" style="margin-bottom:10px;">
+      ${button(t("account.discover"), "discover-models")}
+    </div>
     <div class="probe-card">
       <div class="probe-head"><strong>${escapeHtml(t("account.probe"))}</strong><span class="probe-meta">stream ? tools ? vision</span></div>
       <div class="probe-pills"><span class="probe-pill" data-pill-stream>stream</span><span class="probe-pill" data-pill-tools>tools</span><span class="probe-pill" data-pill-vision>vision</span></div>
@@ -1142,8 +1145,13 @@ function renderPets(root) {
     { value: "rocky", label: "Rocky" },
     { value: "none", label: t("pets.none") },
   ];
+  const petPreview =
+    p.selected === "none"
+      ? ""
+      : `<div class="pet-preview"><div class="pet-avatar">${escapeHtml(p.selected.slice(0, 1).toUpperCase())}</div></div>`;
   root.innerHTML = `
     ${pageHead(t("pets.title"))}
+    ${block(t("pets.preview"), [petPreview || `<div class="settings-card site-empty">${escapeHtml(t("pets.noPreview"))}</div>`])}
     ${block(t("pets.settings"), [
       row(
         t("pets.selected"),
