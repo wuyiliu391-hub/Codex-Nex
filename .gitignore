@@ -36,3 +36,6 @@ nul
 _reference/
 codex-rust-v0.144.5/
 
+
+frontend/src/js/settings.js.current
+
