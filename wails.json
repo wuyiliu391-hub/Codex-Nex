@@ -1,0 +1,18 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "Codex",
+  "outputfilename": "Codex",
+  "frontend:dir": "./frontend/src",
+  "wailsjsdir": "./frontend/src",
+  "author": {
+    "name": "Codex",
+    "email": ""
+  },
+  "info": {
+    "companyName": "Codex",
+    "productName": "Codex",
+    "productVersion": "1.0.0",
+    "copyright": "Copyright Codex",
+    "comments": "Windows desktop coding agent"
+  }
+}

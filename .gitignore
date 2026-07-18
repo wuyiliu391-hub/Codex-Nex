@@ -1,0 +1,38 @@
+# Wails / build outputs
+build/bin/
+build/windows/installer/wails_tools.nsh
+build/windows/installer/tmp/
+*.exe
+!bin/rg.exe
+
+# Go
+*.test
+*.out
+coverage.out
+
+# Local runtime / secrets
+state.json
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDEs & agent tool caches
+.idea/
+.vscode/
+.workbuddy/
+.zcode/
+.codex/
+
+# JS / site deps
+node_modules/
+site/.wrangler/
+site/node_modules/
+
+# Accidental OS special files
+nul
+
+# Large reference/cache dirs
+.gocache/
+_reference/
+codex-rust-v0.144.5/
+

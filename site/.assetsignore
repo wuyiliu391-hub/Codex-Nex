@@ -1,0 +1,5 @@
+wrangler.toml
+worker.js
+.wrangler
+node_modules
+*.map
