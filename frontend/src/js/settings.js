@@ -1337,14 +1337,40 @@ function renderBrowser(root) {
           "wide",
         ),
       ),
+      row(
+        t("browser.downloads"),
+        t("browser.downloadsDesc"),
+        `<span>${escapeHtml(b.downloads || t("browser.notSet"))}</span>${button(t("browser.change"), "downloads-folder")}`,
+      ),
+      row(
+        t("browser.clear"),
+        t("browser.clearDesc"),
+        button(t("browser.clearBtn"), "browser-clear", "danger"),
+      ),
     ])}
     ${block(t("browser.permissions"), [
       `
       <div class="plugin-list">${siteRows || `<div class="settings-card site-empty">${escapeHtml(t("browser.noSites"))}</div>`}</div>
       ${button(t("browser.addSite"), "add-site")}
     `,
-    ])}`;
+    ])}
+    ${blockCustom(t("browser.devMode"), `<div class="risk-label">${escapeHtml(t("browser.elevated"))}</div><div class="settings-card">${row(t("browser.devMode"), t("browser.devModeDesc"), switchEl("developerMode", !!b.developerMode))}${row(t("browser.fullCdp"), t("browser.fullCdpDesc"), switchEl("fullCdpAccess", !!b.fullCdpAccess))}</div>`)}`;
   wireInputs(root, (patch) => savePreferences("browser", patch));
+  root
+    .querySelector("[data-action='downloads-folder']")
+    ?.addEventListener("click", async () => {
+      const folder = await api()?.PickDownloadsFolder?.();
+      if (folder) await savePreferences("browser", { downloads: folder });
+      renderBrowser(root);
+    });
+  root
+    .querySelector("[data-action='browser-clear']")
+    ?.addEventListener("click", async () => {
+      if (!confirm(t("browser.clearConfirm"))) return;
+      await callAction(t("browser.cleared"), () =>
+        requireApi("ClearBrowserData").then((fn) => fn()),
+      );
+    });
   root
     .querySelector("[data-action='add-site']")
     ?.addEventListener("click", async () => {
@@ -1380,6 +1406,11 @@ function renderComputerUse(root) {
     .join("");
   root.innerHTML = `
     ${pageHead(t("computerUse.title"))}
+    ${block(t("computerUse.status"), [
+      `
+      <div class="plugin-row"><div class="plugin-icon">C</div><div><div class="plugin-name">${status.ok ? escapeHtml(t("computerUse.ready")) : escapeHtml(t("computerUse.notReady"))}</div><div class="plugin-desc">${escapeHtml(status.message || "")}</div></div></div>
+    `,
+    ])}
     ${block(t("computerUse.permissions"), [
       row(
         t("computerUse.anyApp"),
