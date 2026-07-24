@@ -6,6 +6,7 @@ import (
 	"context"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -15,6 +16,7 @@ func ListInputDevices() []string {
 	// Use PowerShell MMDevice enumeration without extra dependencies.
 	script := `Get-CimInstance Win32_SoundDevice | Select-Object -ExpandProperty Name`
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	out, err := cmd.Output()
 	if err != nil {
 		return []string{"Default"}

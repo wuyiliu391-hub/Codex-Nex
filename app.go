@@ -129,7 +129,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	ensureBundledBinsOnPath()
 
-	dataDir := store.DefaultDataDir()
+	dataDir := store.DataDir()
 	st, err := store.Open(dataDir)
 	if err != nil {
 		runtime.LogError(ctx, "store open "+dataDir+": "+err.Error())
@@ -141,6 +141,9 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 	a.store = st
+	settings := st.Settings()
+	settings.DataDir = dataDir
+	_ = st.UpdateSettings(settings)
 	runtime.LogInfo(ctx, "Codex data directory: "+dataDir)
 
 	vault, err := secrets.Open(dataDir)
@@ -200,9 +203,6 @@ func (a *App) startup(ctx context.Context) {
 		}
 	}
 
-	// Legacy provider migration is intentionally disabled here.
-	// The old codex-desktop provider cache can reintroduce placeholder routes
-	// and overwrite newer provider selections on every startup.
 }
 
 func providerSecretKey(id string) string {
@@ -454,6 +454,15 @@ func (a *App) SetActiveSession(id string) error {
 	return a.store.UpdateSettings(set)
 }
 
+// SetActiveProject persists only the project selection (no active session)
+// so the user lands on the correct project after restart when starting fresh.
+func (a *App) SetActiveProject(projectID string) error {
+	set := a.store.Settings()
+	set.ActiveSessionID = ""
+	set.ActiveProjectID = projectID
+	return a.store.UpdateSettings(set)
+}
+
 func (a *App) NormalizeProviderURL(baseURL, protocol string) string {
 	return llm.NormalizeBaseURL(baseURL, protocol)
 }
@@ -675,6 +684,7 @@ func (a *App) SendMessageWithAttachments(sessionID, text string, attachments []a
 	}()
 	return nil
 }
+
 // RunCodexTurn runs a single autonomous turn using the new codex turn engine.
 // It supports both Chat and Responses backends and can iterate through multiple
 // model->tool->model steps in one turn, matching the codex-rust thread model.
@@ -761,7 +771,6 @@ func (a *App) RunCodexTurn(sessionID, text string) error {
 	}()
 	return nil
 }
-
 
 func (a *App) buildSystemPrompt(projectID, workDir string, settings store.Settings, prefs store.Preferences) string {
 	access := "workspace-only"

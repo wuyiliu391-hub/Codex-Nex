@@ -80,7 +80,7 @@ type AgentRuntimeParams struct {
 // compatibility; this layer allows large sessions to be spilled to disk
 // individually without bloating the main state file.
 func (s *Store) SessionFilePath(id string) string {
-	return filepath.Join(filepath.Dir(s.path), "sessions", id+".json")
+	return SessionFileFor(s.dir, id)
 }
 
 // SaveSessionFile writes the given session to its own file under
@@ -154,7 +154,7 @@ func (s *Store) AddSnapshot(sess Session, label string) (SnapshotEntry, error) {
 		return SnapshotEntry{}, err
 	}
 	// Persist full payload outside the main state file.
-	dir := filepath.Join(filepath.Dir(s.path), "snapshots", sess.ID)
+	dir := filepath.Join(s.dir, "snapshots", sess.ID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return sn, err
 	}
@@ -184,7 +184,7 @@ func (s *Store) LoadSnapshot(snapshotID string) (Session, error) {
 	if sessionID == "" {
 		return Session{}, os.ErrNotExist
 	}
-	payload := filepath.Join(filepath.Dir(s.path), "snapshots", sessionID, snapshotID+".json")
+	payload := filepath.Join(s.dir, "snapshots", sessionID, snapshotID+".json")
 	b, err := os.ReadFile(payload)
 	if err != nil {
 		return Session{}, err
@@ -211,7 +211,7 @@ func (s *Store) DeleteSnapshot(snapshotID string) error {
 		return err
 	}
 	if sessionID != "" {
-		_ = os.Remove(filepath.Join(filepath.Dir(s.path), "snapshots", sessionID, snapshotID+".json"))
+		_ = os.Remove(filepath.Join(s.dir, "snapshots", sessionID, snapshotID+".json"))
 	}
 	return nil
 }

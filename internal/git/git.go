@@ -1,8 +1,7 @@
 // Package git wraps github.com/go-git/go-git/v5 to give the app a uniform
 // repository API: init/open a working tree, status, add, commit, diff, log,
 // branch list, checkout, and stash. Each operation is a method on Repo so
-// the agent / App can chain them. Mirrors anyboxagent's simple-git-backed
-// git module.
+// the agent / App can chain them.
 package git
 
 import (

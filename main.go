@@ -16,7 +16,7 @@ import (
 var assets embed.FS
 
 func main() {
-	// Pitfall 1: GUI process inherits incomplete env 鈥?load before anything else.
+	// Pitfall 1: GUI process inherits incomplete env — load before anything else.
 	if err := envload.LoadUserShellEnv(); err != nil {
 		log.Println("envload:", err)
 	}
@@ -40,6 +40,11 @@ func main() {
 		OnShutdown: app.shutdown,
 		Bind: []interface{}{
 			app,
+		},
+		// Only effective when built with -debug or -devtools.
+		// Production builds without those flags ignore this block.
+		Debug: options.Debug{
+			OpenInspectorOnStartup: true,
 		},
 		Windows: &windows.Options{
 			WebviewIsTransparent:              false,

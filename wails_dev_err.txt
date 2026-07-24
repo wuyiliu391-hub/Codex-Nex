@@ -1,9 +1,0 @@
-[0;92mExecuting: go mod tidy[0m
-go: Codex/build/bin: open C:\Users\Administrator\AppData\Local\go-build\4b\4b23c6931f27348039866a9d67aa78f9e23b34779a68ab75a6cf9379b9272508-a: Access is denied.
-go: Codex/frontend/src/js: open C:\Users\Administrator\AppData\Local\go-build\d1\d18889afb3263a06c10f484dfec7eb1d2408fd69fcc52abe253e932f16963bf2-a: Access is denied.
-go: Codex/frontend/src/wailsjs: open C:\Users\Administrator\AppData\Local\go-build\69\6981d68b2931fe36ad8bf1a4caa51044bf4e0f01cf700c799c5ddf9624e04d25-d: Access is denied.
-go: Codex/frontend/src/wailsjs/go: open C:\Users\Administrator\AppData\Local\go-build\47\477c948cd1b7bd54e6b4e8ab4ea0cce6a1e155004ea0b767aeea70c4a4c88672-d: Access is denied.
-go: Codex/frontend/src/wailsjs/go/main: open C:\Users\Administrator\AppData\Local\go-build\95\951f9f3c218986e06a1d8f885e7e3d0be3a5811236cf6f59a3a1cd38ce9df3b9-d: Access is denied.
-go: Codex/frontend/src/wailsjs/runtime: open C:\Users\Administrator\AppData\Local\go-build\61\610437291283e275ab7c69ae0b57318de6236b43ba82acee1c6b513a154ae89d-d: Access is denied.
-
-exit status 1

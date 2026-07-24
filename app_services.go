@@ -40,22 +40,23 @@ func (e automationExec) RunAutomation(ctx context.Context, def automation.Defini
 }
 
 func (a *App) initStudioServices(ctx context.Context, st *store.Store) {
-	if svc, err := connector.Open(filepath.Join(store.DefaultDataDir(), "connectors")); err != nil {
+	dataDir := store.DataDir()
+	if svc, err := connector.Open(filepath.Join(dataDir, "connectors")); err != nil {
 		runtime.LogError(ctx, "connector open: "+err.Error())
 	} else {
 		a.connectors = svc
 	}
-	if svc, err := calendar.Open(filepath.Join(store.DefaultDataDir(), "calendar")); err != nil {
+	if svc, err := calendar.Open(filepath.Join(dataDir, "calendar")); err != nil {
 		runtime.LogError(ctx, "calendar open: "+err.Error())
 	} else {
 		a.calendar = svc
 	}
-	if svc, err := cinema.Open(filepath.Join(store.DefaultDataDir(), "cinema")); err != nil {
+	if svc, err := cinema.Open(filepath.Join(dataDir, "cinema")); err != nil {
 		runtime.LogError(ctx, "cinema open: "+err.Error())
 	} else {
 		a.cinema = svc
 	}
-	autoDir := filepath.Join(store.DefaultDataDir(), "automation")
+	autoDir := filepath.Join(dataDir, "automation")
 	if svc, err := automation.Open(autoDir, automationExec{app: a}); err != nil {
 		runtime.LogError(ctx, "automation open: "+err.Error())
 	} else {
@@ -64,10 +65,7 @@ func (a *App) initStudioServices(ctx context.Context, st *store.Store) {
 	}
 	a.cdp = browser.NewController("")
 
-	roots := []string{filepath.Join(store.DefaultDataDir(), "plugins", "installed")}
-	if abs, err := filepath.Abs(filepath.Join("fanfande_studio", "plugins", "Anybox-Plugins")); err == nil {
-		roots = append(roots, abs)
-	}
+	roots := []string{filepath.Join(dataDir, "plugins", "installed")}
 	if entries, err := plugin.Discover(roots...); err == nil {
 		_ = plugin.UpsertCatalog(st, entries)
 	}
@@ -378,9 +376,6 @@ func (a *App) ListPluginsCatalog() ([]store.PluginEntry, error) {
 		return nil, err
 	}
 	roots := []string{root}
-	if abs, err := filepath.Abs(filepath.Join("fanfande_studio", "plugins", "Anybox-Plugins")); err == nil {
-		roots = append(roots, abs)
-	}
 	return plugin.Discover(roots...)
 }
 
@@ -423,8 +418,7 @@ func (a *App) InstallPluginFromURL(url string) (store.PluginEntry, error) {
 }
 
 func (a *App) InstallMarketplacePlugin(id string) (store.PluginEntry, error) {
-	studioRoot, _ := filepath.Abs("fanfande_studio")
-	res, err := plugin.InstallMarketplaceItem(studioRoot, id)
+	res, err := plugin.InstallMarketplaceItem("", id)
 	if err != nil {
 		return store.PluginEntry{}, err
 	}

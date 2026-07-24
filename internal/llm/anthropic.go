@@ -206,6 +206,7 @@ func (p *AnthropicProtocol) stream(ctx context.Context, reqBody anthropicReq, on
 	tools := map[int]*tuAcc{}
 	var msg Message
 	msg.Role = "assistant"
+	var streamUsage *Usage
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
@@ -234,7 +235,15 @@ func (p *AnthropicProtocol) stream(ctx context.Context, reqBody anthropicReq, on
 			} `json:"content_block"`
 			Message struct {
 				StopReason string `json:"stop_reason"`
+				Usage      *struct {
+					InputTokens  int `json:"input_tokens"`
+					OutputTokens int `json:"output_tokens"`
+				} `json:"usage"`
 			} `json:"message"`
+			Usage *struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
@@ -247,6 +256,10 @@ func (p *AnthropicProtocol) stream(ctx context.Context, reqBody anthropicReq, on
 			return fmt.Errorf("%s", ev.Error.Message)
 		}
 		switch ev.Type {
+		case "message_start":
+			if ev.Message.Usage != nil {
+				streamUsage = &Usage{PromptTokens: ev.Message.Usage.InputTokens}
+			}
 		case "content_block_start":
 			if ev.ContentBlock.Type == "tool_use" {
 				tools[ev.Index] = &tuAcc{id: ev.ContentBlock.ID, name: ev.ContentBlock.Name}
@@ -262,8 +275,17 @@ func (p *AnthropicProtocol) stream(ctx context.Context, reqBody anthropicReq, on
 				}
 			}
 		case "message_delta":
+			if ev.Usage != nil {
+				if streamUsage == nil {
+					streamUsage = &Usage{}
+				}
+				streamUsage.CompletionTokens = ev.Usage.OutputTokens
+			}
 			if ev.Message.StopReason != "" {
 				msg.Content = content.String()
+				if streamUsage != nil {
+					msg.Usage = streamUsage
+				}
 				for i := 0; i < len(tools); i++ {
 					acc, ok := tools[i]
 					if !ok || acc == nil {
@@ -276,13 +298,16 @@ func (p *AnthropicProtocol) stream(ctx context.Context, reqBody anthropicReq, on
 					})
 					onEvent(StreamEvent{Type: "tool_call", ToolCallID: acc.id, ToolName: acc.name, Arguments: args})
 				}
-				onEvent(StreamEvent{Type: "done", Finish: ev.Message.StopReason, Message: &msg})
+				onEvent(StreamEvent{Type: "done", Finish: ev.Message.StopReason, Message: &msg, Usage: streamUsage})
 				return nil
 			}
 		}
 	}
 	msg.Content = content.String()
-	onEvent(StreamEvent{Type: "done", Message: &msg})
+	if streamUsage != nil {
+		msg.Usage = streamUsage
+	}
+	onEvent(StreamEvent{Type: "done", Message: &msg, Usage: streamUsage})
 	return nil
 }
 

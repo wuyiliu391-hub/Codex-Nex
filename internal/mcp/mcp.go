@@ -6,8 +6,7 @@
 // A Manager owns a set of named server connections. Each connected server's
 // tools can be registered into a *tools.Registry so the agent loop sees them
 // as ordinary callable tools — this is the seam that makes MCP servers
-// first-class citizens of the agent's tool set, mirroring anyboxagent's
-// mcp module.
+// first-class citizens of the agent's tool set.
 package mcp
 
 import (

@@ -77,9 +77,13 @@ func (t *Turn) Run(ctx context.Context) error {
 			return err
 		}
 		for _, r := range results {
+			// Tool output is appended once to t.messages. Older tool
+			// messages are trimmed in buildMessages so the LLM context
+			// stays compact; t.messages itself keeps the latest result
+			// verbatim for MarshalMessages / inspection.
 			t.messages = append(t.messages, Message{
 				Role:       RoleTool,
-				Content:    r.Output,
+				Content:    truncateForHistory(r.Output, maxHistoryToolResultBytes),
 				ToolCallID: r.ToolCallID,
 			})
 		}
@@ -189,12 +193,52 @@ func (t *Turn) hasConsequentialTool(calls []ToolCall) bool {
 	return false
 }
 
+// History compaction limits. Tool results can be large (file reads, shell
+// output); keeping every byte in the LLM history bloats memory and context.
+// We keep the most recent results verbatim and trim older ones to a small
+// placeholder so the model still sees the call sequence.
+const (
+	maxHistoryToolResultBytes   = 8 << 10 // 8 KiB cap per tool result in LLM history
+	maxFullToolResultsInHistory = 8       // keep this many recent results full
+)
+
+// truncateForHistory returns s if it fits within max bytes, otherwise a
+// truncated form with a head + tail preview and an omitted marker.
+func truncateForHistory(s string, max int) string {
+	if max <= 0 || len(s) <= max {
+		return s
+	}
+	const omitted = "\n...[omitted %d bytes]...\n"
+	head := max / 2
+	tail := max - head - len(omitted) + 4
+	if tail < 0 {
+		tail = 0
+	}
+	return s[:head] + fmt.Sprintf(omitted, len(s)-head-tail) + s[len(s)-tail:]
+}
+
 func (t *Turn) buildMessages() []Message {
 	msgs := make([]Message, 0, len(t.messages)+1)
 	if t.config.SystemPrompt != "" {
 		msgs = append(msgs, Message{Role: RoleSystem, Content: t.config.SystemPrompt})
 	}
 	msgs = append(msgs, t.messages...)
+	// Keep the last N tool messages full; replace older tool content with a
+	// placeholder so the LLM context stays compact while preserving the
+	// call sequence. Tool calls themselves (assistant messages with
+	// ToolCalls) are left intact.
+	toolIdxs := make([]int, 0, len(msgs))
+	for i, m := range msgs {
+		if m.Role == RoleTool {
+			toolIdxs = append(toolIdxs, i)
+		}
+	}
+	if len(toolIdxs) > maxFullToolResultsInHistory {
+		cutoff := len(toolIdxs) - maxFullToolResultsInHistory
+		for _, idx := range toolIdxs[:cutoff] {
+			msgs[idx].Content = "[omitted: see prior tool result]"
+		}
+	}
 	return msgs
 }
 

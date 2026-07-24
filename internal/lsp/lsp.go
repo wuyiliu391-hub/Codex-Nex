@@ -1,8 +1,9 @@
 // Package lsp provides a thin LSP client: it launches a language server
 // subprocess (gopls, typescript-language-server, pyright, ...), speaks the
 // Language Server Protocol over JSON-RPC, and exposes diagnostics, definition,
-// and completion lookups to the agent / App. It mirrors anyboxagent's LSP
-// wrapper (typescript-language-server / pyright).
+// Package lsp provides a thin LSP client: it launches a language server
+// subprocess (gopls, typescript-language-server, pyright, ...) and exposes
+// diagnostics, definition, and completion lookups to the agent / App.
 //
 // To stay robust against protocol-struct churn, the client speaks raw
 // JSON-RPC with map[string]any payloads (go.lsp.dev/jsonrpc2 SyncClient) and

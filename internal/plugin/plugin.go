@@ -15,7 +15,7 @@ import (
 )
 
 var manifestNames = []string{
-	filepath.Join(".anybox-plugin", "plugin.json"),
+	filepath.Join(".agent-plugin", "plugin.json"),
 	"plugin.json",
 	filepath.Join(".codex-plugin", "plugin.json"),
 }

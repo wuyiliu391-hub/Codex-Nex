@@ -147,6 +147,7 @@ func (p *OllamaProtocol) stream(ctx context.Context, reqBody ollamaReq, onEvent 
 	reader := bufio.NewReader(resp.Body)
 	var content strings.Builder
 	msg := Message{Role: "assistant"}
+	var streamUsage *Usage
 	for {
 		line, err := reader.ReadString('\n')
 		if err != nil {
@@ -164,9 +165,13 @@ func (p *OllamaProtocol) stream(ctx context.Context, reqBody ollamaReq, onEvent 
 				Content   string           `json:"content"`
 				ToolCalls []ollamaToolCall `json:"tool_calls"`
 			} `json:"message"`
-			Done       bool   `json:"done"`
-			DoneReason string `json:"done_reason,omitempty"`
-			Error      string `json:"error,omitempty"`
+			Done                 bool   `json:"done"`
+			DoneReason           string `json:"done_reason,omitempty"`
+			Error                string `json:"error,omitempty"`
+			PromptEvalCount      int    `json:"prompt_eval_count,omitempty"`
+			PromptEvalCountTotal int    `json:"prompt_eval_count_total,omitempty"`
+			EvalCount            int    `json:"eval_count,omitempty"`
+			EvalCountTotal       int    `json:"eval_count_total,omitempty"`
 		}
 		if err := json.Unmarshal([]byte(line), &chunk); err != nil {
 			continue
@@ -193,12 +198,26 @@ func (p *OllamaProtocol) stream(ctx context.Context, reqBody ollamaReq, onEvent 
 			if reason == "" {
 				reason = "stop"
 			}
-			onEvent(StreamEvent{Type: "done", Finish: reason, Message: &msg})
+			if chunk.PromptEvalCount > 0 || chunk.EvalCount > 0 {
+				streamUsage = &Usage{
+					PromptTokens:     chunk.PromptEvalCountTotal,
+					CompletionTokens: chunk.EvalCountTotal,
+					TotalTokens:      chunk.PromptEvalCountTotal + chunk.EvalCountTotal,
+				}
+				if streamUsage.PromptTokens == 0 {
+					streamUsage.PromptTokens = chunk.PromptEvalCount
+				}
+				if streamUsage.CompletionTokens == 0 {
+					streamUsage.CompletionTokens = chunk.EvalCount
+				}
+				msg.Usage = streamUsage
+			}
+			onEvent(StreamEvent{Type: "done", Finish: reason, Message: &msg, Usage: streamUsage})
 			return nil
 		}
 	}
 	msg.Content = content.String()
-	onEvent(StreamEvent{Type: "done", Message: &msg})
+	onEvent(StreamEvent{Type: "done", Message: &msg, Usage: streamUsage})
 	return nil
 }
 

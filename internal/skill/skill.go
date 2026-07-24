@@ -14,8 +14,8 @@
 //
 //	Body (instructions) follows the frontmatter.
 //
-// This mirrors anyboxagent's skill module (gray-matter + fuzzysort) using
-// github.com/adrg/frontmatter and github.com/lithammer/fuzzysearch/fuzzy.
+// Uses github.com/adrg/frontmatter for YAML frontmatter parsing and
+// github.com/lithammer/fuzzysearch/fuzzy for trigger matching.
 package skill
 
 import (

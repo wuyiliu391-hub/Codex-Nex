@@ -1,51 +1,93 @@
-# Codex (Wails)
+# Codex Desktop Agent
 
-Windows desktop coding agent built with **Wails v2 + Go + Vanilla JS**.
+[**中文文档**](README.zh-CN.md) | [**English**](README.md)
 
-## Layout
+A Windows desktop coding agent built with **Wails v2 + Go + Vanilla JS**.
 
-| Path | Role |
-|------|------|
-| `main.go`, `app.go`, `app_services.go` | Wails entry and frontend API surface |
-| `frontend/` | UI (static assets + ES modules) |
-| `internal/` | agent, llm, tools, store, mcp, ... |
-| `build/` | Wails packaging scaffold |
-| `scripts/` | `build.ps1` and smoke helpers |
-| `bin/` | optional helper binaries (e.g. `rg.exe`) |
-| `assets/` | optional runtime data (OCR traineddata) |
-| `site/` | marketing / landing page (Cloudflare Worker) |
-| `docs/` | design notes and analysis |
-| `_reference/` | **not** part of the app build (study material only) |
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`_reference/` contents:
+## Overview
 
-- `anybox/` — third-party Anybox monorepo (reference)
-- `official_codex/` — official Codex unpack (reference only)
-- `official_extract/` — older extract (reference only)
-- `screenshots/` — UI comparison captures
+Codex is a desktop application that provides an AI-powered coding assistant experience. It features:
 
-Root is **only the product source**. Research dumps and unrelated products live under `_reference/`.
+- Multi-provider LLM support (OpenAI-compatible, Anthropic, Ollama)
+- Tool-based agent loop with shell, file, and patch operations
+- Session management with auto-compaction
+- MCP server integration
+- Plugin system for extensibility
+- SSH connections, scheduled tasks, and browser automation
+- Local secret vault for API key storage
 
-## Develop
+## Status
 
-Requirements: Go 1.22+, [Wails v2](https://wails.io), WebView2 (Windows).
+**Development is currently paused.** This project is open source but not actively maintained at this time. The codebase is functional — it builds and runs via `wails dev` — but new features, bug fixes, and PRs are on hold.
+
+Use this as-is for reference, learning, or fork and continue the work yourself.
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────────────┐
+│                    Frontend (Vanilla JS)              │
+│  ┌───────────┐  ┌──────────┐  ┌──────────────────┐  │
+│  │  Router   │  │  State   │  │  Agent Events    │  │
+│  │  Shell    │  │  Render  │  │  Pet / UI        │  │
+│  └───────────┘  └──────────┘  └──────────────────┘  │
+├─────────────────────────────────────────────────────┤
+│               Wails Bridge (Go ↔ JS)                 │
+├─────────────────────────────────────────────────────┤
+│                    Backend (Go)                       │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│  │  Agent   │ │   LLM    │ │  Tools   │ │ Store │ │
+│  │  Runner  │ │ Clients  │ │ Registry │ │ JSON  │ │
+│  └──────────┘ └──────────┘ └──────────┘ └────────┘ │
+│  ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌────────┐ │
+│  │   MCP    │ │  Hooks   │ │  Secrets │ │ LSP   │ │
+│  │ Manager  │ │ Service  │ │  Vault   │ │ Client│ │
+│  └──────────┘ └──────────┘ └──────────┘ └────────┘ │
+└─────────────────────────────────────────────────────┘
+```
+
+## Quick Start
+
+Requirements: [Go 1.22+](https://go.dev/dl/), [Wails v2](https://wails.io), [WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) (Windows).
 
 ```powershell
-# Dev (hot reload)
+# Development (hot reload)
 wails dev
 
-# Release binary -> build\bin\Codex.exe
+# Production build → build\bin\Codex.exe
 .\scripts\build.ps1
 ```
 
-Optional: put `rg.exe` in `bin\` so the GUI process can find ripgrep even with a stripped PATH.
+Optional: place `rg.exe` in `bin\` so the GUI process can find ripgrep even with a stripped PATH.
 
-## Docs
+## Project Layout
 
-- [Three-way analysis (Anybox / this app / official)](docs/ANALYSIS.md)
-- [Reference material index](_reference/README.md)
+| Path | Role |
+|------|------|
+| `main.go`, `app.go`, `app_services.go` | Wails entry point and frontend API surface |
+| `frontend/src/` | UI — vanilla JS, CSS, static assets |
+| `internal/agent/` | Agent runner — session lifecycle, tool loop, approval flow |
+| `internal/llm/` | LLM clients — OpenAI-compatible, Anthropic, Ollama |
+| `internal/tools/` | Tool registry — shell, read/write, apply-patch |
+| `internal/store/` | Persistence — JSON state, sessions, providers, preferences |
+| `internal/mcp/` | Model Context Protocol server manager |
+| `internal/hooks/` | Event-driven hook system with scope matching |
+| `internal/secrets/` | OS-native secret vault for API keys |
+| `internal/snapshot/` | Session snapshot / restore |
+| `build/` | Wails packaging scaffold |
+| `scripts/` | Build and smoke-test helpers |
 
-## Notes
+## Tech Stack
 
-- Title in `main.go` is currently `ChatGPT Work` (legacy); product name in `wails.json` is `Codex`.
-- `_reference/` is for local study only — do not redistribute official extracts.
+- **Language**: Go 1.26
+- **Framework**: Wails v2 (WebView2-based desktop shell)
+- **Frontend**: Vanilla JavaScript, CSS custom properties, no framework
+- **Storage**: Atomic JSON file with `sync.RWMutex`
+- **Secrets**: Windows DPAPI / platform-native vault
+- **Build**: PowerShell script → NSIS installer (optional)
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).

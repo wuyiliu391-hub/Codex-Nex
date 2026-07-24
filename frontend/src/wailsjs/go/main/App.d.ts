@@ -11,10 +11,13 @@ import {automation} from '../models';
 import {browser} from '../models';
 import {calendar} from '../models';
 import {connector} from '../models';
+import {main} from '../models';
 import {provider} from '../models';
 import {llm} from '../models';
 import {context} from '../models';
 import {agent} from '../models';
+
+export function AcceptChanges(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function AddProject(arg1:string):Promise<store.Project>;
 
@@ -39,6 +42,8 @@ export function CheckDependencies():Promise<Array<store.DependencyCheckResult>>;
 export function ClearBrowserData():Promise<void>;
 
 export function CloseShell(arg1:string):Promise<void>;
+
+export function CommentOnHunk(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function CompactSession(arg1:string):Promise<store.Session>;
 
@@ -160,6 +165,8 @@ export function ListConnectors():Promise<Array<connector.Definition>>;
 
 export function ListDependencyChecks():Promise<Array<store.DependencyCheckResult>>;
 
+export function ListFiles(arg1:string,arg2:string):Promise<Array<main.FileEntry>>;
+
 export function ListHooks():Promise<Array<store.HookEntry>>;
 
 export function ListMCPServers():Promise<Array<store.MCPServerEntry>>;
@@ -224,11 +231,15 @@ export function PickWorktreeRoot():Promise<string>;
 
 export function ProbeProvider(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string,arg6:boolean,arg7:boolean,arg8:boolean):Promise<llm.ProbeResult>;
 
+export function ReadFile(arg1:string):Promise<string>;
+
 export function ReadShell(arg1:string,arg2:number):Promise<string>;
 
 export function RefreshMCPTools(arg1:string):Promise<store.MCPServerEntry>;
 
 export function RefreshWorktrees(arg1:string):Promise<Array<store.WorktreeEntry>>;
+
+export function RejectChanges(arg1:string,arg2:Array<string>):Promise<void>;
 
 export function ReloadSkills():Promise<Array<store.SkillEntry>>;
 
@@ -288,6 +299,8 @@ export function SendMessageWithAttachments(arg1:string,arg2:string,arg3:Array<ag
 
 export function SendTestNotification():Promise<void>;
 
+export function SetActiveProject(arg1:string):Promise<void>;
+
 export function SetActiveSession(arg1:string):Promise<void>;
 
 export function SetMCPServerEnabled(arg1:boolean):Promise<mcp.LocalStatus>;
@@ -311,5 +324,7 @@ export function UnarchiveSession(arg1:string):Promise<void>;
 export function UninstallPlugin(arg1:string):Promise<void>;
 
 export function WakePet():Promise<void>;
+
+export function WriteFile(arg1:string,arg2:string):Promise<void>;
 
 export function WriteShell(arg1:string,arg2:string):Promise<void>;

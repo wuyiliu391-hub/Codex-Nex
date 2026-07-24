@@ -5,14 +5,14 @@
   "frontend:dir": "./frontend/src",
   "wailsjsdir": "./frontend/src",
   "author": {
-    "name": "Codex",
+    "name": "Codex Contributors",
     "email": ""
   },
   "info": {
     "companyName": "Codex",
     "productName": "Codex",
     "productVersion": "1.0.0",
-    "copyright": "Copyright Codex",
+    "copyright": "Copyright Codex Contributors",
     "comments": "Windows desktop coding agent"
   }
 }

@@ -1,19 +1,29 @@
 @charset "UTF-8";
 
+/* ==========================================================================
+   shell.css —— 基础视觉重建层
+   依赖：tokens.css（变量）+ reset.css（UA 清零）
+   职责：为 body/标题/表单/链接/代码等基础元素赋予显式视觉值
+   所有值显式声明，不依赖任何浏览器 UA 默认
+   ========================================================================== */
+
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 html {
   font-size: 15px; /* lock root — do not let appearance range blow type scale */
   -webkit-text-size-adjust: 100%;
+  line-height: 1.5;
 }
 body {
   font-family: var(--font-sans);
-  font-weight: var(--font-weight-body);
+  font-size: var(--text-base, 14px);
+  font-weight: var(--font-weight-body, 400);
+  line-height: var(--leading-body, 1.5);
   font-synthesis: none;
   font-optical-sizing: auto;
-  letter-spacing: var(--tracking-ui);
-  color: var(--fg-primary);
-  background: var(--bg-canvas);
+  letter-spacing: var(--tracking-ui, -0.006em);
+  color: var(--fg-primary, #1a1c1f);
+  background: var(--bg-canvas, #ffffff);
   overflow: hidden;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -21,28 +31,49 @@ body {
   text-rendering: optimizeLegibility;
 }
 /* Use Medium face for bold/headings — OpenAI Sans only ships 400/500; heavier weights are mapped to Medium */
-b, strong { font-weight: var(--font-weight-bold); }
+b, strong { font-weight: var(--font-weight-bold, 700); }
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-sans);
-  font-weight: var(--font-weight-bold);
-  letter-spacing: var(--tracking-title);
+  font-size: inherit;
+  font-weight: var(--font-weight-bold, 700);
+  line-height: var(--leading-heading, 1.2);
+  letter-spacing: var(--tracking-title, -0.02em);
   color: var(--fg-title, var(--fg-primary));
+  margin: 0;
 }
-button, input, textarea, select {
+/* 表单控件显式重建 —— reset.css 已清零 UA，这里赋视觉值 */
+button, input, textarea, select, optgroup {
   font-family: var(--font-sans);
-  font-weight: var(--font-weight-body);
+  font-size: var(--text-base, 14px);
+  font-weight: var(--font-weight-body, 400);
+  line-height: var(--leading-ui, 1.35);
   font-synthesis: none;
-  letter-spacing: var(--tracking-ui);
+  letter-spacing: var(--tracking-ui, -0.006em);
+  color: inherit;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
 }
-button { cursor: pointer; }
-input, textarea, select { color: inherit; }
-a { color: var(--accent); text-decoration: none; }
+button { cursor: pointer; background: transparent; border: 0; padding: 0; }
+input, textarea, select { color: inherit; background: transparent; }
+a { color: var(--accent, #339cff); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code, kbd, pre, samp {
   font-family: var(--font-mono);
+  font-size: var(--text-code, 13px);
   font-weight: 400;
+  line-height: var(--leading-ui, 1.35);
   font-synthesis: none;
   letter-spacing: 0;
+}
+/* 焦点可见性 —— 不依赖 UA :focus */
+:focus { outline: none; }
+:focus-visible {
+  outline: 2px solid var(--focus-outline-color-light, #d46b63);
+  outline-offset: 2px;
+}
+html.theme-dark :focus-visible {
+  outline-color: var(--focus-outline-color-dark, #e17068);
 }
 
 #app {
@@ -492,17 +523,19 @@ html.theme-dark .brand-title {
   color: var(--fg-muted);
 }
 
-.sidebar-foot { margin-top: 8px; display: flex; align-items: center; padding: 8px 4px 0; gap: 4px; }
-.sidebar-settings { flex: 1; }
-.user-trigger {
+.sidebar-foot { margin-top: 8px; display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0; gap: 4px; }
+.sidebar-settings { flex: 0 1 auto; }
+.sidebar-help-btn {
   width: 28px; height: 28px;
   border: 0; background: transparent;
   border-radius: var(--radius-md);
-  color: var(--fg-secondary);
+  color: var(--fg-muted);
   display: grid; place-items: center;
+  flex: 0 0 auto;
+  cursor: pointer;
 }
-.user-trigger:hover { background: var(--bg-hover); color: var(--fg-primary); }
-.user-trigger svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.sidebar-help-btn:hover { background: var(--bg-hover); color: var(--fg-primary); }
+.sidebar-help-btn svg { width: 16px; height: 16px; }
 
 /* ---------- Main / view container ---------- */
 .main {

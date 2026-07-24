@@ -18,6 +18,15 @@ type Message struct {
 	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string     `json:"tool_call_id,omitempty"`
 	Name       string     `json:"name,omitempty"`
+	Usage      *Usage     `json:"usage,omitempty"`
+}
+
+// Usage reports token accounting from the backend. Values are 0 when the
+// backend did not report usage for a given step.
+type Usage struct {
+	PromptTokens     int `json:"prompt_tokens,omitempty"`
+	CompletionTokens int `json:"completion_tokens,omitempty"`
+	TotalTokens      int `json:"total_tokens,omitempty"`
 }
 
 type ToolCall struct {
@@ -60,6 +69,7 @@ type StreamEvent struct {
 	Finish     string
 	Error      string
 	Message    *Message
+	Usage      *Usage
 }
 
 func NewClient(baseURL, apiKey string) *Client {
@@ -123,11 +133,19 @@ func intPtr(v int) *int {
 }
 
 func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messages []Message, tools []ToolDef, params ChatParams, onEvent func(StreamEvent)) error {
+	streamOpts := params.StreamOptions
+	if streamOpts == nil {
+		streamOpts = &StreamOptions{IncludeUsage: true}
+	} else if !streamOpts.IncludeUsage {
+		cp := *streamOpts
+		cp.IncludeUsage = true
+		streamOpts = &cp
+	}
 	req := chatRequest{
 		Model: model, Messages: messages, Tools: tools, Stream: true,
 		Temperature: floatPtr(params.Temperature), TopP: floatPtr(params.TopP),
 		MaxTokens: intPtr(params.MaxTokens), Seed: intPtr(params.Seed),
-		ResponseFormat: params.ResponseFormat, StreamOptions: params.StreamOptions,
+		ResponseFormat: params.ResponseFormat, StreamOptions: streamOpts,
 	}
 	body, _ := json.Marshal(req)
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, p.baseURL+"/chat/completions", bytes.NewReader(body))
@@ -155,6 +173,7 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 	acc := map[int]*accTC{}
 	var content strings.Builder
 	reader := bufio.NewReader(resp.Body)
+	var streamUsage *Usage
 
 	for {
 		line, err := reader.ReadString('\n')
@@ -188,6 +207,11 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 				} `json:"delta"`
 				FinishReason string `json:"finish_reason"`
 			} `json:"choices"`
+			Usage *struct {
+				PromptTokens     int `json:"prompt_tokens"`
+				CompletionTokens int `json:"completion_tokens"`
+				TotalTokens      int `json:"total_tokens"`
+			} `json:"usage"`
 			Error *struct {
 				Message string `json:"message"`
 			} `json:"error"`
@@ -198,6 +222,13 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 		if chunk.Error != nil {
 			onEvent(StreamEvent{Type: "error", Error: chunk.Error.Message})
 			return fmt.Errorf("%s", chunk.Error.Message)
+		}
+		if chunk.Usage != nil {
+			streamUsage = &Usage{
+				PromptTokens:     chunk.Usage.PromptTokens,
+				CompletionTokens: chunk.Usage.CompletionTokens,
+				TotalTokens:      chunk.Usage.TotalTokens,
+			}
 		}
 		if len(chunk.Choices) == 0 {
 			continue
@@ -225,6 +256,9 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 		}
 		if chunk.Choices[0].FinishReason != "" {
 			msg := &Message{Role: "assistant", Content: content.String()}
+			if streamUsage != nil {
+				msg.Usage = streamUsage
+			}
 			for i := 0; i < len(acc); i++ {
 				a := acc[i]
 				if a == nil {
@@ -238,12 +272,15 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 					Type: "tool_call", ToolCallID: a.id, ToolName: a.name, Arguments: a.args,
 				})
 			}
-			onEvent(StreamEvent{Type: "done", Finish: chunk.Choices[0].FinishReason, Message: msg})
+			onEvent(StreamEvent{Type: "done", Finish: chunk.Choices[0].FinishReason, Message: msg, Usage: streamUsage})
 			return nil
 		}
 	}
 	// non-stream fallback completion if nothing finished
 	msg := &Message{Role: "assistant", Content: content.String()}
+	if streamUsage != nil {
+		msg.Usage = streamUsage
+	}
 	for i := 0; i < len(acc); i++ {
 		a := acc[i]
 		if a == nil {
@@ -253,7 +290,7 @@ func (p *OpenAIChatProtocol) ChatStream(ctx context.Context, model string, messa
 			ID: a.id, Type: "function", Function: FunctionCall{Name: a.name, Arguments: a.args},
 		})
 	}
-	onEvent(StreamEvent{Type: "done", Message: msg})
+	onEvent(StreamEvent{Type: "done", Message: msg, Usage: streamUsage})
 	return nil
 }
 

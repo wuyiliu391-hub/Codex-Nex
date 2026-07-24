@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"time"
 
 	"Codex/internal/store"
@@ -323,6 +324,9 @@ func commandOutput(ctx context.Context, name string, args ...string) (string, er
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if runtime.GOOS == "windows" {
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	}
 	b, err := cmd.CombinedOutput()
 	return string(b), err
 }
@@ -332,6 +336,9 @@ func commandOutputInDir(ctx context.Context, dir, name string, args ...string) (
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
+	if runtime.GOOS == "windows" {
+		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	}
 	b, err := cmd.CombinedOutput()
 	return string(b), err
 }

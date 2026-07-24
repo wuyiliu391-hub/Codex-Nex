@@ -13,6 +13,22 @@ import { renderPetOverlay, petOnAgentPhase } from "./pet.js";
 import { liveTurn } from "./live-turn.js";
 
 function goAPI() { return window.go?.main?.App; }
+
+let splashHidden = false;
+function hideSplash() {
+  if (splashHidden) return;
+  splashHidden = true;
+  if (window.__codexSplashFailSafe) { clearTimeout(window.__codexSplashFailSafe); window.__codexSplashFailSafe = null; }
+  const loader = document.getElementById("startup-loader");
+  document.body.classList.remove("is-booting");
+  if (!loader) return;
+  void loader.offsetWidth; // force reflow so the transition starts from current value
+  loader.classList.add("is-hidden");
+  const onEnd = (e) => { if (e.target !== loader) return; loader.remove(); };
+  loader.addEventListener("transitionend", onEnd);
+  // Fallback: force-hide after the transition duration + buffer.
+  setTimeout(() => { if (loader.parentNode) { loader.style.display = "none"; loader.remove(); } }, 500);
+}
 const startupStartedAt = performance.now();
 
 function bootLog(...args) {
@@ -162,14 +178,7 @@ async function boot() {
   const remaining = Math.max(0, 1100 - (performance.now() - startupStartedAt));
   if (remaining) await new Promise((resolve) => setTimeout(resolve, remaining));
 
-  requestAnimationFrame(() => {
-    const loader = document.getElementById("startup-loader");
-    document.body.classList.remove("is-booting");
-    if (!loader) return;
-    loader.classList.add("is-hidden");
-    loader.addEventListener("transitionend", () => loader.remove(), { once: true });
-    setTimeout(() => loader.remove(), 700);
-  });
+  requestAnimationFrame(() => hideSplash());
 }
 
 function applyTheme(theme) {
@@ -183,7 +192,7 @@ function applyTheme(theme) {
   }
 }
 
-/** Shell chrome driven by settings â€?apply without remounting views. */
+/** Shell chrome driven by settings ï¿½?apply without remounting views. */
 function applyChromeFromSettings() {
   const s = store.settings || {};
   document.body.classList.toggle("bottom-panel-hidden", s.bottomPanel === false);
@@ -203,7 +212,7 @@ function applyAppearanceVars() {
   } else {
     root.style.removeProperty("--font-mono");
   }
-  // Scale entire type ladder proportionally â€?do NOT overwrite --text-base alone
+  // Scale entire type ladder proportionally ï¿½?do NOT overwrite --text-base alone
   // (that collapsed official hierarchy). Official default body = 15px.
   const base = Math.max(12, Math.min(18, Number(a.uiFontSize) || 15));
   const scale = base / 15;
@@ -219,7 +228,7 @@ function applyAppearanceVars() {
   const code = Math.max(10, Math.min(16, Number(a.codeFontSize) || 13));
   root.style.setProperty("--text-code", `${code}px`);
   if (a.accent) root.style.setProperty("--accent", a.accent === "blue" ? "#0285FF" : a.accent);
-  // sidebar background style only â€?layout/components untouched
+  // sidebar background style only ï¿½?layout/components untouched
   // classic = old Codex mesh; lavender/sky/mint/dusk migrate to classic
   let sb = a.sidebarStyle || "default";
   if (["lavender", "sky", "mint", "dusk"].includes(sb)) sb = "classic";
@@ -248,7 +257,12 @@ function watchSystemTheme() {
 boot().catch((e) => {
   bootLog('BOOT FAILED:', e?.message || e);
   console.error('boot failed', e);
+  hideSplash();
 });
+
+// Last-resort fail-safe: if boot() never completes (uncaught exception,
+// hung await, etc.), force the splash away so the user is never trapped.
+setTimeout(() => hideSplash(), 12000);
 
 
 // Floating pet overlay (official Codex desk companion)

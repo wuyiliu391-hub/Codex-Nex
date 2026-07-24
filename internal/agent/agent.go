@@ -294,7 +294,7 @@ func (r *Runner) setPhase(sessionID, turnID, phase string) {
 	r.emit(Event{Type: "runtime_phase", SessionID: sessionID, TurnID: turnID, Phase: phase})
 }
 
-func (r *Runner) finishExecution(sessionID, turnID, status, phase, errorText string) {
+func (r *Runner) finishExecution(sessionID, turnID, status, phase, errorText string, meta map[string]any) {
 	finishedAt := time.Now().UnixMilli()
 	eventType := "turn.completed"
 	if status == "cancelled" {
@@ -304,11 +304,17 @@ func (r *Runner) finishExecution(sessionID, turnID, status, phase, errorText str
 	} else if status == "blocked" {
 		eventType = "turn.completed"
 	}
-	terminal := r.emitRuntime(sessionID, turnID, eventType, map[string]any{
+	payload := map[string]any{
 		"status": status,
 		"phase":  phase,
 		"error":  errorText,
-	}, true)
+	}
+	for k, v := range meta {
+		if _, exists := payload[k]; !exists {
+			payload[k] = v
+		}
+	}
+	terminal := r.emitRuntime(sessionID, turnID, eventType, payload, true)
 
 	startedAt := int64(0)
 	r.mu.Lock()
@@ -367,8 +373,10 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 	terminalStatus := "failed"
 	terminalPhase := "failed"
 	terminalError := ""
+	turnMeta := map[string]any{}
 	defer func() {
-		r.finishExecution(sessionID, turnID, terminalStatus, terminalPhase, terminalError)
+		turnMeta["durationMs"] = time.Now().UnixMilli() - turnStartedAt
+		r.finishExecution(sessionID, turnID, terminalStatus, terminalPhase, terminalError, turnMeta)
 	}()
 
 	sess, ok := r.store.GetSession(sessionID)
@@ -434,9 +442,14 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 	started := r.emitRuntime(sessionID, turnID, "turn.started", map[string]any{
 		"userMessageId": userMsg.ID,
 		"model":         map[string]any{"providerId": prov.ID, "modelId": model},
+		"modelName":     model,
+		"source":        prov.Protocol,
 	}, true)
 	r.emit(Event{Type: "user", SessionID: sessionID, TurnID: turnID, EventID: started.EventID, Seq: started.Seq, MessageID: userMsg.ID, Text: userText})
 	r.setPhase(sessionID, turnID, "preparing")
+
+	turnMeta["model"] = model
+	turnMeta["source"] = prov.Protocol
 
 	runtime.LogInfo(r.ctx, fmt.Sprintf("agent turn provider=%s model=%s protocol=%s hasKey=%v", prov.ID, model, prov.Protocol, r.providerAPIKey(prov) != ""))
 	params := settings.RuntimeParams
@@ -562,6 +575,12 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 				r.emit(Event{Type: "delta", SessionID: sessionID, TurnID: turnID, MessageID: asstID, Text: stream.Text})
 			case "done":
 				gotMsg = stream.Message
+				if stream.Usage != nil {
+					curIn, _ := turnMeta["tokensIn"].(int)
+					curOut, _ := turnMeta["tokensOut"].(int)
+					turnMeta["tokensIn"] = curIn + stream.Usage.PromptTokens
+					turnMeta["tokensOut"] = curOut + stream.Usage.CompletionTokens
+				}
 			case "error":
 				loopError = errors.New(stream.Error)
 			}
@@ -628,7 +647,12 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 			} else {
 				result = exec.Run(ctx, tc.Function.Name, tc.Function.Arguments)
 			}
-			resultJSON, _ := json.Marshal(result)
+			// Single string copy of the result payload; all consumers
+			// (assistant part, runtime event, agent event, LLM history)
+			// reference this same string. The LLM history additionally
+			// truncates to keep context compact.
+			resultJSONBytes, _ := json.Marshal(result)
+			resultJSON := string(resultJSONBytes)
 			if result.Diff != "" {
 				asstParts = append(asstParts, store.MessagePart{Type: "diff", Path: result.Path, Diff: result.Diff, Status: "done"})
 				r.emitRuntime(sessionID, turnID, "patch.generated", map[string]any{
@@ -645,22 +669,25 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 				status = "error"
 			}
 			asstParts = append(asstParts, store.MessagePart{
-				Type: "tool_result", Tool: tc.Function.Name, CallID: tc.ID, Result: string(resultJSON), Status: status, Path: result.Path,
+				Type: "tool_result", Tool: tc.Function.Name, CallID: tc.ID, Result: resultJSON, Status: status, Path: result.Path,
 			})
 			r.emitRuntime(sessionID, turnID, "tool.completed", map[string]any{
 				"messageId":  asstID,
 				"toolCallId": tc.ID,
 				"tool":       tc.Function.Name,
 				"status":     status,
-				"result":     string(resultJSON),
+				"result":     resultJSON,
 				"path":       result.Path,
 				"durationMs": time.Now().UnixMilli() - callStartedAt,
 			}, true)
 			r.emit(Event{
 				Type: "tool_result", SessionID: sessionID, TurnID: turnID, Tool: tc.Function.Name, CallID: tc.ID,
-				Result: string(resultJSON), Status: status, Path: result.Path,
+				Result: resultJSON, Status: status, Path: result.Path,
 			})
-			history = append(history, llm.Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: string(resultJSON)})
+			history = append(history, llm.Message{
+				Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name,
+				Content: truncateForHistory(resultJSON, maxHistoryToolResultBytes),
+			})
 		}
 		if cancelled {
 			break
@@ -676,7 +703,14 @@ func (r *Runner) RunWithAttachments(parent context.Context, sessionID, userText 
 	}
 
 	nowMs := time.Now().UnixMilli()
-	final := store.Message{ID: asstID, Role: "assistant", Parts: asstParts, CreatedAt: nowMs, DurationMs: nowMs - turnStartedAt}
+	final := store.Message{
+		ID: asstID, Role: "assistant", Parts: asstParts, CreatedAt: nowMs,
+		DurationMs: nowMs - turnStartedAt,
+		Model:      stringFromMap(turnMeta, "model"),
+		Source:     stringFromMap(turnMeta, "source"),
+		TokensIn:   intFromMap(turnMeta, "tokensIn"),
+		TokensOut:  intFromMap(turnMeta, "tokensOut"),
+	}
 	if latest, exists := r.store.GetSession(sessionID); exists {
 		latest.Messages = append(latest.Messages, final)
 		if err := r.store.SaveSession(latest); err != nil && loopError == nil {
@@ -825,6 +859,41 @@ func (r *Runner) compactWithClient(ctx context.Context, client *llm.Client, mode
 	return client.ChatOnce(ctx, model, messages)
 }
 
+// stringFromMap returns the string form of m[key]; empty when missing or not a
+// string/[]byte/stringer.
+func stringFromMap(m map[string]any, key string) string {
+	v, ok := m[key]
+	if !ok {
+		return ""
+	}
+	switch s := v.(type) {
+	case string:
+		return s
+	case fmt.Stringer:
+		return s.String()
+	default:
+		return ""
+	}
+}
+
+// intFromMap returns the int form of m[key]; 0 when missing.
+func intFromMap(m map[string]any, key string) int {
+	v, ok := m[key]
+	if !ok {
+		return 0
+	}
+	switch n := v.(type) {
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case float64:
+		return int(n)
+	default:
+		return 0
+	}
+}
+
 func shouldCompact(sess store.Session, contextWindow int, threshold float64) bool {
 	if contextWindow <= 0 {
 		contextWindow = 128000
@@ -870,6 +939,31 @@ func compactTranscript(messages []store.Message) string {
 	return text
 }
 
+// History compaction limits. Tool results can be large (file reads, shell
+// output); keeping every byte in the LLM history bloats memory and context.
+// We keep the most recent results verbatim and trim older ones to a small
+// placeholder so the model still sees the call sequence.
+const (
+	maxHistoryToolResultBytes   = 8 << 10 // 8 KiB cap per tool result in LLM history
+	maxFullToolResultsInHistory = 8       // keep this many recent results full
+)
+
+// truncateForHistory returns s if it fits within max bytes, otherwise a
+// truncated form with a head + tail preview and an omitted marker. The
+// returned string is a fresh allocation only when truncation happens.
+func truncateForHistory(s string, max int) string {
+	if max <= 0 || len(s) <= max {
+		return s
+	}
+	const omitted = "\n...[omitted %d bytes]...\n"
+	head := max / 2
+	tail := max - head - len(omitted) + 4
+	if tail < 0 {
+		tail = 0
+	}
+	return s[:head] + fmt.Sprintf(omitted, len(s)-head-tail) + s[len(s)-tail:]
+}
+
 func buildHistory(sess store.Session, system string) []llm.Message {
 	history := []llm.Message{{Role: "system", Content: system}}
 	if strings.TrimSpace(sess.Context.Summary) != "" {
@@ -882,6 +976,9 @@ func buildHistory(sess store.Session, system string) []llm.Message {
 	if sess.Context.Summary != "" && len(messages) > 8 {
 		messages = messages[len(messages)-8:]
 	}
+	// First pass: build history with full tool results. Track tool-message
+	// positions so we can trim old ones in a second pass.
+	var toolPositions []int
 	for _, message := range messages {
 		switch message.Role {
 		case "user":
@@ -908,7 +1005,19 @@ func buildHistory(sess store.Session, system string) []llm.Message {
 			if content.Len() > 0 || len(calls) > 0 {
 				history = append(history, llm.Message{Role: "assistant", Content: content.String(), ToolCalls: calls})
 			}
+			startIdx := len(history)
 			history = append(history, results...)
+			for i := startIdx; i < len(history); i++ {
+				toolPositions = append(toolPositions, i)
+			}
+		}
+	}
+	// Second pass: keep the last N tool results full, omit the rest. This
+	// preserves the call sequence for the model while bounding history size.
+	if len(toolPositions) > maxFullToolResultsInHistory {
+		cutoff := len(toolPositions) - maxFullToolResultsInHistory
+		for _, idx := range toolPositions[:cutoff] {
+			history[idx].Content = "[omitted: see prior tool result]"
 		}
 	}
 	return history

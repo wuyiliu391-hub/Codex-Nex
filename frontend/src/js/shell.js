@@ -101,11 +101,6 @@ function panelTemplate(menu, name) {
   return wrap;
 }
 
-function userMenuTemplate() {
-  const tpl = document.getElementById("tpl-user-menu");
-  return tpl.content.firstElementChild.cloneNode(true);
-}
-
 function relabelMenus() {
   document.querySelectorAll(".desktop-menu-panel .desktop-menu-item[data-i18n-key]").forEach((el) => {
     const label = el.querySelector(".menu-label");
@@ -125,11 +120,7 @@ export function initShell() {
       document.body.appendChild(panel);
     });
   }
-  const existingUser = document.querySelector('.user-menu[data-menu-panel="user"]');
-  if (!existingUser) {
-    const userPanel = userMenuTemplate();
-    document.body.appendChild(userPanel);
-  }
+  // user menu panel removed — official layout uses Settings + Help in sidebar foot
 
   // open/close desktop menus
   let openMenu = null;
@@ -154,10 +145,8 @@ export function initShell() {
     });
   });
   document.addEventListener("pointerdown", (e) => {
-    if (e.target.closest(".desktop-menu-panel, .desktop-menu-trigger, .user-menu, #user-menu-trigger")) return;
+    if (e.target.closest(".desktop-menu-panel, .desktop-menu-trigger")) return;
     closeMenus();
-    const um = document.querySelector('.user-menu[data-menu-panel="user"]');
-    if (um) um.hidden = true;
   });
 
   document.querySelectorAll(".desktop-menu-panel .desktop-menu-item").forEach((item) => {
@@ -167,26 +156,7 @@ export function initShell() {
     });
   });
 
-  const userTrigger = document.getElementById("user-menu-trigger");
-  userTrigger?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const panel = document.querySelector('.user-menu[data-menu-panel="user"]');
-    if (!panel) return;
-    const rect = userTrigger.getBoundingClientRect();
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) {
-      panel.style.left = `${Math.max(8, Math.round(rect.left))}px`;
-      panel.style.bottom = `${Math.max(8, Math.round(window.innerHeight - rect.top + 6))}px`;
-      panel.style.top = "auto";
-    }
-  });
-  document.querySelectorAll('.user-menu [data-action]').forEach((item) => {
-    item.addEventListener("click", () => {
-      handleAction(item.dataset.action);
-      const panel = document.querySelector('.user-menu[data-menu-panel="user"]');
-      if (panel) panel.hidden = true;
-    });
-  });
+  // user menu removed — official layout uses Settings + Help in sidebar foot
 
   // window controls if present
   document.getElementById("window-minimise")?.addEventListener("click", () => {

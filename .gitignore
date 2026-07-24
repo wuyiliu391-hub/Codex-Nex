@@ -34,8 +34,11 @@ nul
 # Large reference/cache dirs
 .gocache/
 _reference/
+decompiled/
 codex-rust-v0.144.5/
 
-
+# Temporary / backup files
+_head_settings.js
 frontend/src/js/settings.js.current
+
 

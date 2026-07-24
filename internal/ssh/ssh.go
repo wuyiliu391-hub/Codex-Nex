@@ -1,8 +1,7 @@
 // Package ssh provides remote SSH session management: connect, run commands,
 // and transfer files over SFTP. It wraps golang.org/x/crypto/ssh so the rest
-// of the app can treat a remote host like the local workspace — mirroring
-// anyboxagent's ssh2-backed connector module. Connections are keyed by the
-// store.SSHConnection ID and reused across calls.
+// of the app can treat a remote host like the local workspace.
+// Connections are keyed by the store.SSHConnection ID and reused across calls.
 package ssh
 
 import (

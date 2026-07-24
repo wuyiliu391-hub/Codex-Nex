@@ -50,6 +50,10 @@ type Message struct {
 	Parts      []MessagePart `json:"parts"`
 	CreatedAt  int64         `json:"createdAt"`
 	DurationMs int64         `json:"durationMs,omitempty"` // turn wall-clock duration (assistant only)
+	Model      string        `json:"model,omitempty"`      // model id used for this turn
+	Source     string        `json:"source,omitempty"`     // provider protocol (openai_chat, anthropic, ollama)
+	TokensIn   int           `json:"tokensIn,omitempty"`   // prompt tokens (cumulative across steps)
+	TokensOut  int           `json:"tokensOut,omitempty"`  // completion tokens (cumulative across steps)
 }
 
 type RuntimeEvent struct {
@@ -330,6 +334,7 @@ type Settings struct {
 	DefaultPermissions  string             `json:"defaultPermissions"` // workspace | full
 	AutoReview          bool               `json:"autoReview"`
 	FullAccess          bool               `json:"fullAccess"`
+	DataDir             string             `json:"dataDir,omitempty"`
 	ActiveProviderID    string             `json:"activeProviderId"`
 	ActiveModel         string             `json:"activeModel"`
 	ActiveSessionID     string             `json:"activeSessionId,omitempty"`
@@ -379,24 +384,20 @@ type State struct {
 type Store struct {
 	mu   sync.RWMutex
 	path string
+	dir  string
 	data State
 }
 
 const CurrentSchemaVersion = 2
 
-func DefaultDataDir() string {
-	base, err := os.UserConfigDir()
-	if err != nil {
-		base = "."
-	}
-	return filepath.Join(base, "Codex")
-}
-
 func Open(dir string) (*Store, error) {
+	if strings.TrimSpace(dir) == "" {
+		dir = DataDir()
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	s := &Store{path: filepath.Join(dir, "state.json")}
+	s := &Store{path: StateFileFor(dir), dir: dir}
 	if err := s.load(); err != nil {
 		return nil, err
 	}
@@ -430,6 +431,15 @@ func (s *Store) load() error {
 	if err := ValidateState(s.data); err != nil {
 		return fmt.Errorf("validate state: %w", err)
 	}
+	// Spill any legacy embedded Messages / RuntimeEvents to per-session files
+	// (pre-split format), then reload payloads from those files into memory.
+	if err := s.migrateLegacySessionPayloads(); err != nil {
+		return fmt.Errorf("migrate session payloads: %w", err)
+	}
+	if err := s.loadSessionPayloadsLocked(); err != nil {
+		return fmt.Errorf("load session payloads: %w", err)
+	}
+	// Rewrite state.json without legacy payloads so future loads skip migration.
 	return s.saveLocked()
 }
 
@@ -454,6 +464,9 @@ func mergeDefaults(s *State) {
 func mergeSettings(s *Settings, def Settings) {
 	if s.Theme == "" {
 		s.Theme = def.Theme
+	}
+	if s.DataDir == "" {
+		s.DataDir = def.DataDir
 	}
 	if s.DefaultPermissions == "" {
 		s.DefaultPermissions = def.DefaultPermissions
@@ -485,24 +498,7 @@ func mergeSettings(s *Settings, def Settings) {
 }
 
 func mergePreferences(p *Preferences, def Preferences) {
-	if p.Appearance.Theme == "" {
-		p.Appearance = def.Appearance
-	}
-	if p.Appearance.UIFontFamily == "" {
-		p.Appearance.UIFontFamily = def.Appearance.UIFontFamily
-	}
-	if p.Appearance.CodeFontFamily == "" {
-		p.Appearance.CodeFontFamily = def.Appearance.CodeFontFamily
-	}
-	if p.Appearance.UIFontSize == 0 {
-		p.Appearance.UIFontSize = def.Appearance.UIFontSize
-	}
-	if p.Appearance.CodeFontSize == 0 {
-		p.Appearance.CodeFontSize = def.Appearance.CodeFontSize
-	}
-	if p.Appearance.Contrast == "" {
-		p.Appearance.Contrast = def.Appearance.Contrast
-	}
+	mergeAppearance(&p.Appearance, def.Appearance)
 	if p.Voice.Hotkey == "" {
 		p.Voice.Hotkey = def.Voice.Hotkey
 	}
@@ -535,8 +531,39 @@ func mergePreferences(p *Preferences, def Preferences) {
 	}
 }
 
+func mergeAppearance(a *AppearanceSettings, def AppearanceSettings) {
+	if a.Theme == "" {
+		a.Theme = def.Theme
+	}
+	if a.Accent == "" {
+		a.Accent = def.Accent
+	}
+	if a.UIFontFamily == "" {
+		a.UIFontFamily = def.UIFontFamily
+	}
+	if a.CodeFontFamily == "" {
+		a.CodeFontFamily = def.CodeFontFamily
+	}
+	if a.UIFontSize == 0 {
+		a.UIFontSize = def.UIFontSize
+	}
+	if a.CodeFontSize == 0 {
+		a.CodeFontSize = def.CodeFontSize
+	}
+	if a.Contrast == "" {
+		a.Contrast = def.Contrast
+	}
+}
+
+// saveLocked serialises the current state to state.json atomically.
+//
+// Per-session payloads (Messages, RuntimeEvents) are stripped: they live in
+// <dataDir>/sessions/<id>.json and <id>.events.jsonl. This keeps state.json
+// small so an atomic tmp+rename on every meta update is cheap.
 func (s *Store) saveLocked() error {
-	b, err := json.MarshalIndent(s.data, "", "  ")
+	snapshot := s.data
+	snapshot.Sessions = stripSessionPayloads(s.data.Sessions)
+	b, err := json.MarshalIndent(snapshot, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -667,10 +694,16 @@ func defaultProviders() []Provider {
 	return []Provider{}
 }
 
+// Snapshot returns a deep copy of the current state. Per-session payloads
+// (Messages, RuntimeEvents) are stripped: callers needing them must use
+// GetSession / GetRuntimeEvents. This keeps the Wails IPC payload small even
+// when hundreds of sessions are loaded.
 func (s *Store) Snapshot() State {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	b, _ := json.Marshal(s.data)
+	snapshot := s.data
+	snapshot.Sessions = stripSessionPayloads(s.data.Sessions)
+	b, _ := json.Marshal(snapshot)
 	var out State
 	_ = json.Unmarshal(b, &out)
 	return out
@@ -811,6 +844,15 @@ func (s *Store) DeleteProject(id string) error {
 		}
 	}
 	s.data.Projects = out
+	// Cascade: drop sessions belonging to the deleted project so the UI never
+	// shows orphaned threads under a missing project.
+	kept := s.data.Sessions[:0]
+	for _, sess := range s.data.Sessions {
+		if sess.ProjectID != id {
+			kept = append(kept, sess)
+		}
+	}
+	s.data.Sessions = kept
 	return s.saveLocked()
 }
 
@@ -857,6 +899,8 @@ func (s *Store) CreateSession(projectID, providerID, model, title string) (Sessi
 		CreatedAt: now, UpdatedAt: now,
 	}
 	s.data.Sessions = append([]Session{sess}, s.data.Sessions...)
+	// No per-session file yet: writeSessionFileLocked would remove an empty
+	// file. state.json alone is enough for an empty session.
 	return sess, s.saveLocked()
 }
 
@@ -864,12 +908,23 @@ func (s *Store) SaveSession(sess Session) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess.UpdatedAt = time.Now().UnixMilli()
-	for i := range s.data.Sessions {
-		if s.data.Sessions[i].ID == sess.ID {
-			s.data.Sessions[i] = sess
-			return s.saveLocked()
-		}
+	// Persist Messages to the per-session file. state.json only stores meta.
+	if err := s.writeSessionFileLocked(sess); err != nil {
+		return err
 	}
+	for i := range s.data.Sessions {
+		if s.data.Sessions[i].ID != sess.ID {
+			continue
+		}
+		// Preserve in-memory RuntimeEvents: SaveSession callers do not own
+		// the JSONL log. Only meta + Messages are taken from the input.
+		events := s.data.Sessions[i].RuntimeEvents
+		s.data.Sessions[i] = sess
+		s.data.Sessions[i].RuntimeEvents = events
+		return s.saveLocked()
+	}
+	// New session (not previously known): store with empty events.
+	sess.RuntimeEvents = nil
 	s.data.Sessions = append([]Session{sess}, s.data.Sessions...)
 	return s.saveLocked()
 }
@@ -878,12 +933,21 @@ func (s *Store) DeleteSession(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.data.Sessions[:0]
+	removed := false
 	for _, sess := range s.data.Sessions {
-		if sess.ID != id {
-			out = append(out, sess)
+		if sess.ID == id {
+			removed = true
+			continue
 		}
+		out = append(out, sess)
 	}
 	s.data.Sessions = out
+	if !removed {
+		return nil
+	}
+	// Drop per-session payload + event log so a future session reusing the
+	// same UUID cannot resurrect old data.
+	s.deleteSessionFiles(id)
 	return s.saveLocked()
 }
 
@@ -942,15 +1006,27 @@ func (s *Store) SetSessionRuntime(id string, runtime SessionRuntime) error {
 	})
 }
 
+// AppendRuntimeEvent appends one runtime event to the in-memory slice and
+// the per-session JSONL log. It does NOT rewrite state.json — the JSONL log
+// is the source of truth for events, and Runtime.LastEventSeq is rebuilt
+// from the log tail on next load. This makes a tool-event O(1) on disk
+// instead of O(state size).
 func (s *Store) AppendRuntimeEvent(id string, event RuntimeEvent) error {
-	return s.UpdateSession(id, func(sess *Session) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Sessions {
+		if s.data.Sessions[i].ID != id {
+			continue
+		}
+		sess := &s.data.Sessions[i]
 		sess.Runtime.LastEventSeq = event.Seq
 		sess.RuntimeEvents = append(sess.RuntimeEvents, event)
 		if len(sess.RuntimeEvents) > maxRuntimeEvents {
 			sess.RuntimeEvents = append([]RuntimeEvent(nil), sess.RuntimeEvents[len(sess.RuntimeEvents)-maxRuntimeEvents:]...)
 		}
-		return nil
-	})
+		return s.appendEventToFile(id, event)
+	}
+	return os.ErrNotExist
 }
 
 func (s *Store) RuntimeEvents(id string) ([]RuntimeEvent, error) {
@@ -960,9 +1036,8 @@ func (s *Store) RuntimeEvents(id string) ([]RuntimeEvent, error) {
 		if sess.ID != id {
 			continue
 		}
-		b, _ := json.Marshal(sess.RuntimeEvents)
-		var out []RuntimeEvent
-		_ = json.Unmarshal(b, &out)
+		out := make([]RuntimeEvent, len(sess.RuntimeEvents))
+		copy(out, sess.RuntimeEvents)
 		return out, nil
 	}
 	return nil, os.ErrNotExist
@@ -1123,6 +1198,7 @@ func (s *Store) DeleteArchivedSessions() error {
 	out := s.data.Sessions[:0]
 	for _, sess := range s.data.Sessions {
 		if sess.Archived {
+			s.deleteSessionFiles(sess.ID)
 			continue
 		}
 		out = append(out, sess)
@@ -1147,13 +1223,19 @@ func (s *Store) DeleteArchivedSession(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := s.data.Sessions[:0]
+	removed := false
 	for _, sess := range s.data.Sessions {
 		if sess.ID == id && sess.Archived {
+			removed = true
 			continue
 		}
 		out = append(out, sess)
 	}
 	s.data.Sessions = out
+	if !removed {
+		return nil
+	}
+	s.deleteSessionFiles(id)
 	return s.saveLocked()
 }
 

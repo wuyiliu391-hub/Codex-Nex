@@ -1,6 +1,0 @@
-[0;92mWails CLI[0m [0;31mv2.13.0[0m
-
-
-[30;101m[30;101m  ERROR  [0m[0m [91m[91mexit status 1[0m[0m
-[31;107m[31;107m ♥  [0m[0m [92m[92mIf Wails is useful to you or your company, please consider sponsoring the project:[0m[0m
-https://github.com/sponsors/leaanthony

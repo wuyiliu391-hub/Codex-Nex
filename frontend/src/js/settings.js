@@ -284,7 +284,7 @@ function pref(section, fallback = {}) {
 }
 
 function pageHead(title, desc = "", compact = false) {
-  return `<div class="settings-page-head ${compact ? "compact" : ""}"><h1>${escapeHtml(title)}</h1>${desc ? `<p>${desc}</p>` : ""}</div>`;
+  return `<div class="settings-page-head ${compact ? "compact" : ""}"><h1>${escapeHtml(title)}</h1>${desc ? `<p>${escapeHtml(desc)}</p>` : ""}</div>`;
 }
 
 function block(title, rows, extra = "") {
@@ -296,7 +296,7 @@ function blockCustom(title, html, extra = "") {
 }
 
 function row(label, desc, control, cls = "") {
-  return `<div class="settings-row ${cls}"><div class="settings-row-text"><div class="settings-row-label">${escapeHtml(label)}</div>${desc ? `<div class="settings-row-desc">${escapeHtml(desc)}</div>` : ""}</div><div class="settings-row-control">${control}</div></div>`;
+  return `<div class="settings-row ${cls}"><div class="settings-row-copy"><div class="settings-row-title">${escapeHtml(label)}</div>${desc ? `<div class="settings-row-description">${escapeHtml(desc)}</div>` : ""}</div><div class="settings-row-control">${control}</div></div>`;
 }
 
 function button(label, action, kind = "") {
@@ -336,7 +336,7 @@ function segmented(name, value, options) {
         `<button type="button" class="${o.value === value ? "is-active" : ""}" data-value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</button>`,
     )
     .join("");
-  return `<div class="settings-segmented" data-segmented="${name}">${btns}</div>`;
+  return `<div class="segmented" data-segmented="${name}">${btns}</div>`;
 }
 
 function api() {
@@ -652,36 +652,78 @@ function renderLanguage(root) {
 
 function renderAppearance(root) {
   const a = pref("appearance", {});
+  const currentTheme = a.theme || "system";
+  const themePreview = (id) => {
+    if (id === "system") {
+      return `<div class="theme-preview-card theme-preview-system"><div class="tp-half light-half"></div><div class="tp-half dark-half"></div><div class="tp-lines"><div class="tp-line"></div><div class="tp-line short"></div><div class="tp-line"></div></div></div>`;
+    }
+    if (id === "light") {
+      return `<div class="theme-preview-card theme-preview-light"><div class="tp-lines"><div class="tp-line"></div><div class="tp-line short"></div><div class="tp-line"></div><div class="tp-line"></div></div></div>`;
+    }
+    return `<div class="theme-preview-card theme-preview-dark"><div class="tp-lines"><div class="tp-line"></div><div class="tp-line short"></div><div class="tp-line"></div><div class="tp-line"></div></div></div>`;
+  };
   const themeOptions = () => {
     const themes = [
-      { id: "light", label: t("appearance.light"), cls: "light" },
-      { id: "dark", label: t("appearance.dark"), cls: "dark" },
-      { id: "system", label: t("appearance.system"), cls: "system" },
+      { id: "system", label: t("appearance.system") },
+      { id: "light", label: t("appearance.light") },
+      { id: "dark", label: t("appearance.dark") },
     ];
-    const current = a.theme || "system";
-    return `<div class="theme-options">${themes.map((t) => `<button class="theme-option ${current === t.id ? "is-active" : ""}" data-theme="${t.id}" type="button"><div class="theme-option-preview ${t.cls}"></div><div>${escapeHtml(t.label)}</div></button>`).join("")}</div>`;
+    return `<div class="theme-options">${themes.map((th) => `<button class="theme-option ${currentTheme === th.id ? "is-active" : ""}" data-theme="${th.id}" type="button">${themePreview(th.id)}<div>${escapeHtml(th.label)}</div></button>`).join("")}</div>`;
   };
-  const sidebarStyleOptions = () => {
-    const styles = [
-      { id: "default", label: t("appearance.styleDefault") },
-      { id: "classic", label: t("appearance.styleClassic") },
-    ];
-    const current = a.sidebarStyle || "default";
-    return `<div class="sidebar-style-options">${styles.map((s) => `<button class="sidebar-style-option ${current === s.id ? "is-active" : ""}" data-sidebar-style="${s.id}" type="button"><div class="sidebar-style-preview style-${s.id}"></div><span>${escapeHtml(s.label)}</span></button>`).join("")}</div>`;
+  const diffPreview = `<div class="diff-preview"><div class="diff-pane"><div class="diff-line del"><span class="line-no">1</span><code>const themePreview: ThemeConfig = {</code></div><div class="diff-line del"><span class="line-no">2</span><code>  surface: "sidebar",</code></div><div class="diff-line del"><span class="line-no">3</span><code>  accent: "#2563eb",</code></div><div class="diff-line del"><span class="line-no">4</span><code>  contrast: 42,</code></div><div class="diff-line del"><span class="line-no">5</span><code>};</code></div></div><div class="diff-pane"><div class="diff-line add"><span class="line-no">1</span><code>const themePreview: ThemeConfig = {</code></div><div class="diff-line add"><span class="line-no">2</span><code>  surface: "sidebar-elevated",</code></div><div class="diff-line add"><span class="line-no">3</span><code>  accent: "#0ea5e9",</code></div><div class="diff-line add"><span class="line-no">4</span><code>  contrast: 68,</code></div><div class="diff-line add"><span class="line-no">5</span><code>};</code></div></div></div>`;
+  const themeCard = (label, themeKey) => {
+    const tc = a[themeKey] || {};
+    const accent = tc.accent || "#339CFF";
+    const bg = tc.background || (themeKey === "lightTheme" ? "#FFFFFF" : "#1B1B1B");
+    const fg = tc.foreground || (themeKey === "lightTheme" ? "#1A1C1F" : "#FFFFFF");
+    const font = tc.uiFont || "-apple-system, BlinkM";
+    const contrast = tc.contrast || (themeKey === "lightTheme" ? 45 : 60);
+    const isDark = themeKey === "darkTheme";
+    return `
+    <div class="theme-card-block">
+      <div class="theme-card-head">
+        <span class="theme-card-label">${escapeHtml(label)}</span>
+        <div class="theme-card-actions">
+          <button type="button" class="theme-card-btn">${escapeHtml(t("appearance.importTheme"))}</button>
+          <button type="button" class="theme-card-btn">${escapeHtml(t("appearance.copyTheme"))}</button>
+          <select class="theme-font-select"><option>Aa</option></select>
+          <span class="theme-font-name">${escapeHtml("Codex")}</span>
+        </div>
+      </div>
+      <div class="theme-card-row">
+        <span class="theme-card-field-label">${escapeHtml(t("appearance.accent"))}</span>
+        <div class="theme-color-swatch" style="background:${accent}"><span>${accent}</span></div>
+      </div>
+      <div class="theme-card-row">
+        <span class="theme-card-field-label">${escapeHtml(t("appearance.background"))}</span>
+        <div class="theme-color-swatch ${isDark ? "dark-swatch" : ""}" style="background:${bg};color:${isDark ? "#fff" : "#333"}"><span>${bg}</span></div>
+      </div>
+      <div class="theme-card-row">
+        <span class="theme-card-field-label">${escapeHtml(t("appearance.foreground"))}</span>
+        <div class="theme-color-swatch ${isDark ? "dark-swatch" : ""}" style="background:${fg};color:${isDark ? "#000" : "#fff"}"><span>${fg}</span></div>
+      </div>
+      <div class="theme-card-row">
+        <span class="theme-card-field-label">${escapeHtml(t("appearance.uiFont"))}</span>
+        <span class="theme-card-field-value">${escapeHtml(font)}</span>
+      </div>
+      <div class="theme-card-row">
+        <span class="theme-card-field-label">${escapeHtml(t("appearance.contrast"))}</span>
+        <div class="theme-contrast-row"><input type="range" class="settings-range theme-contrast-range" min="0" max="100" value="${contrast}" data-theme-contrast="${themeKey}" /><span class="theme-contrast-value">${contrast}</span></div>
+      </div>
+    </div>`;
   };
-  const diffPreview = `<div class="diff-preview"><div class="diff-pane"><div class="diff-line del"><span class="line-no">1</span><code>function greeting() {</code></div><div class="diff-line del"><span class="line-no">2</span><code>  return "hello"</code></div></div><div class="diff-pane"><div class="diff-line add"><span class="line-no">1</span><code>function greeting() {</code></div><div class="diff-line add"><span class="line-no">2</span><code>  return "hi"</code></div></div></div>`;
+  const segmentedEl = (name, value, options) => {
+    const opts = options.map((o) => `<button type="button" class="segmented-opt ${value === o.value ? "is-active" : ""}" data-segmented="${name}" data-value="${o.value}">${escapeHtml(o.label)}</button>`).join("");
+    return `<div class="segmented">${opts}</div>`;
+  };
+  const reduceMotionValue = a.reduceMotion === "on" ? "on" : a.reduceMotion === "off" ? "off" : "system";
+  const diffMarkersValue = a.diffMarkers === "color" ? "color" : a.diffMarkers === "plusminus" ? "plusminus" : "color";
   root.innerHTML = `
     ${pageHead(t("appearance.title"))}
     ${block(t("appearance.theme"), [themeOptions()])}
-    ${block(t("appearance.sidebarStyle"), [`<p class="sidebar-style-hint">${escapeHtml(t("appearance.sidebarStyleHint"))}</p>`, sidebarStyleOptions()])}
-    ${block(t("appearance.colors"), [
-      row(
-        t("appearance.accent"),
-        t("appearance.accentDesc"),
-        `<div class="color-field ${a.theme === "dark" ? "dark" : "light"}>${escapeHtml(a.accent || "blue")}</div>`,
-      ),
-    ])}
-    ${block(t("appearance.diffPreview"), [diffPreview])}
+    ${blockCustom("", diffPreview)}
+    ${blockCustom("", themeCard(t("appearance.lightTheme"), "lightTheme"))}
+    ${blockCustom("", themeCard(t("appearance.darkTheme"), "darkTheme"))}
     ${block(t("appearance.prefs"), [
       row(
         t("appearance.pointer"),
@@ -691,22 +733,24 @@ function renderAppearance(root) {
       row(
         t("appearance.reduceMotion"),
         t("appearance.reduceMotionDesc"),
-        switchEl("reduceMotion", !!a.reduceMotion),
+        segmentedEl("reduceMotion", reduceMotionValue, [
+          { value: "system", label: t("appearance.system") },
+          { value: "on", label: t("appearance.on") },
+          { value: "off", label: t("appearance.off") },
+        ]),
       ),
       row(
         t("appearance.uiFontSize"),
         t("appearance.uiFontSizeDesc"),
-        rangeEl("uiFontSize", a.uiFontSize || 15, 12, 18),
-      ),
-      row(
-        t("appearance.codeFontSize"),
-        t("appearance.codeFontSizeDesc"),
-        rangeEl("codeFontSize", a.codeFontSize || 13, 10, 16),
+        `<div class="fontsize-input-row"><input type="number" class="fontsize-input" data-fontsize="uiFontSize" value="${a.uiFontSize || 14}" min="10" max="24" /><span class="fontsize-unit">px</span></div>`,
       ),
       row(
         t("appearance.diffMarkers"),
         t("appearance.diffMarkersDesc"),
-        switchEl("diffMarkers", a.diffMarkers !== false),
+        segmentedEl("diffMarkers", diffMarkersValue, [
+          { value: "color", label: t("appearance.color") },
+          { value: "plusminus", label: "+/-" },
+        ]),
       ),
     ])}`;
   root.querySelectorAll("[data-theme]").forEach((btn) =>
@@ -719,16 +763,35 @@ function renderAppearance(root) {
       applyTheme();
     }),
   );
-  root.querySelectorAll("[data-sidebar-style]").forEach((btn) =>
+  root.querySelectorAll("[data-segmented]").forEach((btn) =>
     btn.addEventListener("click", async () => {
+      const name = btn.dataset.segmented;
+      const value = btn.dataset.value;
       root
-        .querySelectorAll("[data-sidebar-style]")
+        .querySelectorAll(`[data-segmented="${name}"]`)
         .forEach((b) => b.classList.toggle("is-active", b === btn));
-      await savePreferences("appearance", {
-        sidebarStyle: btn.dataset.sidebarStyle,
-      });
+      await savePreferences("appearance", { [name]: value });
     }),
   );
+  root.querySelectorAll("[data-fontsize]").forEach((input) =>
+    input.addEventListener("change", async () => {
+      const val = parseInt(input.value, 10);
+      if (val >= 10 && val <= 24) {
+        await savePreferences("appearance", { [input.dataset.fontsize]: val });
+      }
+    }),
+  );
+  root.querySelectorAll("[data-theme-contrast]").forEach((input) => {
+    const valSpan = input.parentElement.querySelector(".theme-contrast-value");
+    input.addEventListener("input", () => {
+      if (valSpan) valSpan.textContent = input.value;
+    });
+    input.addEventListener("change", async () => {
+      const key = input.dataset.themeContrast;
+      const tc = a[key] || {};
+      await savePreferences("appearance", { [key]: { ...tc, contrast: parseInt(input.value, 10) } });
+    });
+  });
   wireInputs(root, (patch) => savePreferences("appearance", patch));
 }
 
@@ -760,11 +823,10 @@ function renderVoice(root) {
         t("voice.keepBarDesc"),
         switchEl("keepBar", v.keepBar !== false),
       ),
-      row(t("voice.tts"), t("voice.ttsDesc"), switchEl("tts", !!v.tts)),
       row(
         t("voice.dictionary"),
         t("voice.dictionaryDesc"),
-        `<textarea class="settings-input" data-input="dictionary" rows="4">${escapeHtml(v.dictionary || "")}</textarea>`,
+        inputEl("dictionary", v.dictionary || ""),
       ),
     ])}`;
   wireInputs(root, (patch) => savePreferences("voice", patch));
@@ -772,9 +834,9 @@ function renderVoice(root) {
 
 function renderAccount(root) {
   const providers = store.providers || [];
-  const active = providers.find(
-    (p) => p.id === store.settings.activeProviderId,
-  );
+  const active =
+    providers.find((p) => p.id === store.settings.activeProviderId) ||
+    providers[0];
   const rows = providers
     .map((p) => providerRow(p, active?.id === p.id))
     .join("");
@@ -836,7 +898,7 @@ function providerRow(p, isActive) {
     <div class="provider-row ${isActive ? "is-active" : ""}">
       <div class="plugin-icon">${escapeHtml((p.name || "P").slice(0, 1).toUpperCase())}</div>
       <div class="provider-row-meta">
-        <div class="provider-row-name">${escapeHtml(p.name)}${isActive ? `<span class="provider-pill">${escapeHtml(t("account.active"))}</span>` : ""}</div>
+        <div class="provider-row-name">${escapeHtml(p.name)}${isActive ? `<span class="provider-pill">${escapeHtml(t("account.activePill"))}</span>` : ""}</div>
         <div class="provider-row-desc">${escapeHtml(p.protocol)} ? ${escapeHtml(p.baseUrl || "")}${p.hasApiKey ? " ? key saved" : ""}${models ? " ? " + escapeHtml(models) : ""}</div>
       </div>
       <div class="provider-row-actions">
@@ -863,37 +925,18 @@ function openProviderEditor(root, providerId) {
     maxOutputTokens: existing?.maxOutputTokens || existing?.maxOutput || 8192,
     hasApiKey: !!existing?.hasApiKey,
   };
-  const modelChips = d.models
-    .map(
-      (m) =>
-        `<label class="provider-model-chip ${d.models.includes(m) ? "is-on" : ""}"><input type="checkbox" value="${escapeHtml(m)}" checked /> ${escapeHtml(m)}</label>`,
-    )
-    .join("");
   showModal(
     existing ? t("account.editProvider") : t("account.addProvider"),
     t("account.providerDesc"),
     `
     ${row(t("account.providerName"), "", inputEl("name", d.name, "My Provider"))}
-    <div class="provider-url-row">
-      ${selectEl("protocol", d.protocol, PROTOCOL_OPTIONS)}
-      ${inputEl("baseUrl", d.baseUrl, "https://api.openai.com/v1")}
-    </div>
-    <div class="provider-hint">${escapeHtml(PROTOCOL_HINTS[d.protocol] || "")}</div>
+    ${row(t("account.protocol"), "", selectEl("protocol", d.protocol, PROTOCOL_OPTIONS, "wide"))}
+    ${row(t("account.baseUrl"), "", inputEl("baseUrl", d.baseUrl, "https://api.openai.com/v1"))}
     ${row(t("account.apiKey"), d.hasApiKey ? t("account.apiKeyKeep") : t("account.apiKeyNew"), inputEl("apiKey", d.apiKey, d.hasApiKey ? "???????? (unchanged if blank)" : "sk-..."))}
     ${row(t("account.model"), "", inputEl("defaultModel", d.defaultModel, "gpt-4o"))}
-    ${blockCustom(t("account.models"), `<div class="provider-models">${modelChips}<input type="text" class="settings-input" data-model-add placeholder="${escapeHtml(t("account.addModel"))}" /></div>`)}
     ${row(t("account.contextWindow"), "", numberEl("contextWindow", d.contextWindow, 1, 10000000))}
     ${row(t("account.maxOutputTokens"), "", numberEl("maxOutputTokens", d.maxOutputTokens, 1, 10000000))}
-    <div class="provider-url-row" style="margin-bottom:10px;">
-      ${button(t("account.discover"), "discover-models")}
-    </div>
-    <div class="probe-card">
-      <div class="probe-head"><strong>${escapeHtml(t("account.probe"))}</strong><span class="probe-meta">stream ? tools ? vision</span></div>
-      <div class="probe-pills"><span class="probe-pill" data-pill-stream>stream</span><span class="probe-pill" data-pill-tools>tools</span><span class="probe-pill" data-pill-vision>vision</span></div>
-      <div class="probe-error" hidden></div>
-      <div class="probe-details" hidden></div>
-      <button type="button" data-probe class="settings-button">${escapeHtml(t("account.probeRun"))}</button>
-    </div>
+    <div class="provider-probe"><button type="button" data-probe class="settings-button">${escapeHtml(t("account.probe"))}</button><span class="probe-result"></span></div>
   `,
     [
       { label: t("action.cancel") },
@@ -905,9 +948,6 @@ function openProviderEditor(root, providerId) {
             modal
               .querySelector(`[data-input='${k}'],[data-select='${k}']`)
               ?.value?.trim() || "";
-          const checkedModels = Array.from(
-            modal.querySelectorAll(".provider-model-chip input:checked"),
-          ).map((cb) => cb.value);
           const provider = {
             id: d.id || undefined,
             name: get("name") || "Provider",
@@ -915,11 +955,7 @@ function openProviderEditor(root, providerId) {
             baseUrl: get("baseUrl"),
             apiKey: get("apiKey"),
             defaultModel: get("defaultModel"),
-            models: checkedModels.length
-              ? checkedModels
-              : get("defaultModel")
-                ? [get("defaultModel")]
-                : [],
+            models: d.models || [],
             contextWindow: Number(get("contextWindow")) || 128000,
             maxOutputTokens: Number(get("maxOutputTokens")) || 8192,
             hasApiKey: !!(d.hasApiKey || get("apiKey")),
@@ -933,29 +969,15 @@ function openProviderEditor(root, providerId) {
       },
     ],
   );
-  const modal = document.querySelector(".settings-modal");
-  const modelAdd = modal.querySelector("[data-model-add]");
-  modelAdd?.addEventListener("change", () => {
-    const val = modelAdd.value.trim();
-    if (!val) return;
-    const container = modal.querySelector(".provider-models");
-    container.insertAdjacentHTML(
-      "beforeend",
-      `<label class="provider-model-chip is-on"><input type="checkbox" value="${escapeHtml(val)}" checked /> ${escapeHtml(val)}</label>`,
-    );
-    modelAdd.value = "";
-  });
-  const probeBtn = modal.querySelector("[data-probe]");
+  const probeBtn = document.querySelector("[data-probe]");
+  const resultEl = document.querySelector(".probe-result");
   probeBtn?.addEventListener("click", async () => {
-    const errorEl = modal.querySelector(".probe-error");
-    const detailsEl = modal.querySelector(".probe-details");
+    const modal = probeBtn.closest(".settings-modal");
     const get = (k) =>
       modal
         .querySelector(`[data-input='${k}'],[data-select='${k}']`)
         ?.value?.trim() || "";
-    errorEl.hidden = true;
-    detailsEl.hidden = true;
-    probeBtn.textContent = t("account.probing");
+    resultEl.textContent = t("account.probing");
     try {
       const result = await api()?.ProbeProvider?.(
         d.id || "",
@@ -967,26 +989,11 @@ function openProviderEditor(root, providerId) {
         true,
         false,
       );
-      modal.querySelector("[data-pill-stream]").className =
-        "probe-pill " + (result?.streamOk ? "ok" : "bad");
-      modal.querySelector("[data-pill-tools]").className =
-        "probe-pill " + (result?.toolsOk ? "ok" : "bad");
-      modal.querySelector("[data-pill-vision]").className =
-        "probe-pill " + (result?.visionOk ? "ok" : "bad");
-      if (!result?.ok) {
-        errorEl.textContent = result?.error || t("account.probeFail");
-        errorEl.hidden = false;
-      }
-      detailsEl.innerHTML = `
-        <div><span>models</span>${escapeHtml((result?.models || []).join(", ") || "-")}</div>
-        <div><span>latency</span>${result?.latencyMs || "-"} ms</div>
-      `;
-      detailsEl.hidden = false;
+      resultEl.textContent = result?.ok
+        ? t("account.probeOk")
+        : result?.error || t("account.probeFail");
     } catch (e) {
-      errorEl.textContent = String(e.message || e);
-      errorEl.hidden = false;
-    } finally {
-      probeBtn.textContent = t("account.probeRun");
+      resultEl.textContent = String(e.message || e);
     }
   });
 }
@@ -1019,44 +1026,11 @@ function renderConfiguration(root) {
   const deps = store.dependencies || [];
   root.innerHTML = `
     ${pageHead(t("configuration.title"))}
-    ${block(t("configuration.checks"), [
-      `
-      <div class="dependency-list">${
-        deps
-          .map(
-            (d) => `
-        <div class="plugin-row">
-          <div class="plugin-icon">${d.ok ? "?" : "?"}</div>
-          <div><div class="plugin-name">${escapeHtml(d.name)}</div><div class="plugin-desc">${escapeHtml(d.message || "")}</div></div>
-        </div>`,
-          )
-          .join("") ||
-        `<div class="settings-card site-empty">${escapeHtml(t("configuration.empty"))}</div>`
-      }</div>
-      ${button(t("configuration.refresh"), "refresh-deps")}
-    `,
-    ])}`;
-  root
-    .querySelector("[data-action='refresh-deps']")
-    ?.addEventListener("click", async () => {
-      store.dependencies = (await api()?.ListDependencyChecks?.()) || [];
-      renderConfiguration(root);
-    });
+    ${block(t("configuration.checks"), [`<div class="dependency-list">${deps.map((d) => `<div class="plugin-row"><div class="plugin-icon">${d.ok ? "?" : "?"}</div><div><div class="plugin-name">${escapeHtml(d.name)}</div><div class="plugin-desc">${escapeHtml(d.message || "")}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("configuration.empty"))}</div>`}</div>`])}`;
 }
 
 function renderPersonalization(root) {
   const p = pref("personalization", {});
-  const memories = store.memory || [];
-  const memoryRows = memories
-    .map(
-      (m) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">M</div>
-      <div><div class="plugin-name">${escapeHtml(m.title || m.key || "Memory")}</div><div class="plugin-desc">${escapeHtml((m.content || "").substring(0, 80))}</div></div>
-      <button type="button" data-delete-memory="${m.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("personalization.title"))}
     ${block(t("personalization.personality"), [
@@ -1084,192 +1058,240 @@ function renderPersonalization(root) {
         t("personalization.memoryDesc"),
         switchEl("memoryEnabled", p.memoryEnabled !== false),
       ),
-    ])}
-    ${block(t("personalization.memories"), [
-      `
-      <div class="plugin-list">${memoryRows || `<div class="settings-card site-empty">${escapeHtml(t("personalization.noMemories"))}</div>`}</div>
-      ${button(t("personalization.addMemory"), "add-memory", "primary")}
-    `,
     ])}`;
   wireInputs(root, (patch) => savePreferences("personalization", patch));
-  root
-    .querySelector("[data-action='add-memory']")
-    ?.addEventListener("click", () => showMemoryForm(root));
-  root.querySelectorAll("[data-delete-memory]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      await api()?.DeleteMemoryItem?.(b.dataset.deleteMemory);
-      await refreshStore();
-      renderPersonalization(root);
-    }),
-  );
 }
 
-function showMemoryForm(root) {
-  showModal(
-    t("personalization.addMemory"),
-    t("personalization.memoryDesc"),
-    `
-    ${row(t("personalization.memoryTitle"), "", inputEl("title", ""))}
-    ${row(t("personalization.memoryContent"), "", `<textarea class="settings-input" data-input="content" rows="4"></textarea>`)}
-  `,
-    [
-      { label: t("action.cancel") },
-      {
-        label: t("action.save"),
-        primary: true,
-        action: async (modal) => {
-          const get = (k) =>
-            modal.querySelector(`[data-input='${k}']`)?.value?.trim() || "";
-          const item = {
-            title: get("title") || "Memory",
-            content: get("content"),
-          };
-          await callAction(t("personalization.memorySaved"), () =>
-            requireApi("SaveMemoryItem").then((fn) => fn(item)),
-          );
-          await refreshStore();
-          renderPersonalization(root);
-        },
-      },
-    ],
-  );
+function petThumbUrl(pet) {
+  const thumb = pet?.thumb || "";
+  if (!thumb) return "";
+  if (/^https?:\/\//i.test(thumb) || thumb.startsWith("data:")) return thumb;
+  return "/" + thumb.replace(/^\/+/, "");
 }
 
 function renderPets(root) {
   const p = pref("pets", {});
-  const petOptions = [
-    { value: "codex", label: "Codex" },
-    { value: "dewey", label: "Dewey" },
-    { value: "hoots", label: "Hoots" },
-    { value: "fireball", label: "Fireball" },
-    { value: "rocky", label: "Rocky" },
-    { value: "none", label: t("pets.none") },
-  ];
-  const petPreview =
-    p.selected === "none"
-      ? ""
-      : `<div class="pet-preview"><div class="pet-avatar">${escapeHtml(p.selected.slice(0, 1).toUpperCase())}</div></div>`;
+  const selected = p.selected || "codex";
+  const pets = store.pets || [];
+  const asleep = !!p.asleep;
+  const petRows = pets
+    .map((pet) => {
+      const isSelected = pet.id === selected;
+      const url = petThumbUrl(pet);
+      return `<div class="pet-item" data-pet-id="${escapeHtml(pet.id)}">
+        <div class="pet-sprite" style="${url ? `background-image:url('${escapeHtml(url)}')` : ""}"></div>
+        <div>
+          <div class="pet-item-name">${escapeHtml(pet.name || pet.id)}</div>
+          <div class="pet-item-desc">${escapeHtml(pet.desc || "")}</div>
+        </div>
+        <button type="button" class="settings-button ${isSelected ? "subtle" : ""}" data-select-pet="${escapeHtml(pet.id)}" ${isSelected ? "disabled" : ""}>${escapeHtml(isSelected ? t("pets.selected") || "Selected" : t("action.select") || "Select")}</button>
+      </div>`;
+    })
+    .join("");
   root.innerHTML = `
     ${pageHead(t("pets.title"))}
-    ${block(t("pets.preview"), [petPreview || `<div class="settings-card site-empty">${escapeHtml(t("pets.noPreview"))}</div>`])}
-    ${block(t("pets.settings"), [
+    ${block(
+      t("pets.pick") || "Pick a pet",
+      [
+        `<div class="pet-list">${petRows || `<div class="settings-card site-empty">${escapeHtml(t("pets.empty") || "No pets")}</div>`}</div>`,
+      ],
+      `<div class="pet-toolbar">
+        <button type="button" class="settings-button" data-action="pet-create">${escapeHtml(t("pets.create") || "Create")}</button>
+        <button type="button" class="settings-button" data-action="pet-wake">${escapeHtml(asleep ? t("pets.wake") || "Wake Pet" : t("pets.tuck") || "Tuck Away")}</button>
+      </div>`,
+    )}
+    ${block(t("pets.custom") || "Custom pets", [
       row(
-        t("pets.selected"),
-        "",
-        selectEl("selected", p.selected || "codex", petOptions, "wide"),
+        t("pets.directory") || "Directory",
+        t("pets.directoryDesc") || "",
+        button(t("action.open") || "Open folder", "pet-open-folder"),
       ),
-      row(
-        t("pets.size"),
-        t("pets.sizeDesc"),
-        rangeEl("size", p.size || 100, 50, 200),
-      ),
-      row(
-        t("pets.asleep"),
-        t("pets.asleepDesc"),
-        switchEl("asleep", !!p.asleep),
-      ),
+      row(t("pets.size"), t("pets.sizeDesc") || "", rangeEl("size", p.size || 100, 50, 200)),
     ])}`;
   wireInputs(root, (patch) => savePreferences("pets", patch));
+  root.querySelectorAll("[data-select-pet]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      await savePreferences("pets", { selected: btn.dataset.selectPet, asleep: false });
+      renderPets(root);
+    });
+  });
+  root.querySelector("[data-action='pet-wake']")?.addEventListener("click", async () => {
+    await savePreferences("pets", { asleep: !asleep });
+    toast(asleep ? t("pets.awake") : t("pets.tucked"));
+    renderPets(root);
+  });
+  root.querySelector("[data-action='pet-create']")?.addEventListener("click", async () => {
+    const file = await api()?.PickPetSpritesheet?.();
+    if (!file) return;
+    toast(t("pets.registered"));
+    await refreshStore();
+    renderPets(root);
+  });
+  root.querySelector("[data-action='pet-open-folder']")?.addEventListener("click", async () => {
+    await api()?.OpenPetsFolder?.();
+  });
 }
 
 function renderShortcuts(root) {
   const list = store.shortcuts || [];
-  const rows = list
+  const q = (shortcutSearchValue || "").toLowerCase();
+  const filtered = q ? list.filter((s) => (s.label || "").toLowerCase().includes(q) || (s.id || "").toLowerCase().includes(q)) : list;
+  const rows = filtered
     .map(
       (s) => `
     <div class="shortcut-row">
       <div>
         <div class="shortcut-name">${escapeHtml(s.label)}</div>
-        <div class="shortcut-description">${escapeHtml(s.id)}</div>
+        <div class="shortcut-description">${escapeHtml(s.desc || s.id)}</div>
       </div>
-      <div class="shortcut-bindings">${(s.keys || []).map((k) => `<kbd class="key">${escapeHtml(k)}</kbd>`).join("")}</div>
-      <button class="shortcut-edit" data-edit-shortcut="${s.id}" type="button">?</button>
+      <div class="shortcut-bindings">${(s.keys || []).length ? `<kbd class="key">${escapeHtml((s.keys || []).join("+"))}</kbd>` : `<span class="shortcut-unassigned">${escapeHtml(t("shortcuts.unassigned"))}</span>`}</div>
+      <button class="shortcut-edit" data-edit-shortcut="${s.id}" type="button"></button>
+      <button class="shortcut-delete" data-delete-shortcut="${s.id}" type="button"></button>
     </div>`,
     )
     .join("");
   root.innerHTML = `
     ${pageHead(t("shortcuts.title"))}
-    ${block(t("shortcuts.list"), [
-      `
-      <div class="shortcuts-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("shortcuts.empty"))}</div>`}</div>
-    `,
-    ])}`;
+    <div class="shortcuts-search-bar">
+      <span class="shortcuts-search-icon"></span>
+      <input type="text" class="shortcuts-search-input" placeholder="${escapeHtml(t("shortcuts.search"))}" value="${escapeHtml(shortcutSearchValue)}" />
+      <button type="button" class="shortcuts-search-clear" data-clear-search></button>
+    </div>
+    <div class="shortcuts-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("shortcuts.empty"))}</div>`}</div>
+  `;
+  const searchInput = root.querySelector(".shortcuts-search-input");
+  searchInput?.addEventListener("input", () => {
+    shortcutSearchValue = searchInput.value;
+    renderShortcuts(root);
+    searchInput.focus();
+  });
+  root.querySelector("[data-clear-search]")?.addEventListener("click", () => {
+    shortcutSearchValue = "";
+    renderShortcuts(root);
+  });
+  root.querySelectorAll("[data-edit-shortcut]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.editShortcut;
+      const shortcut = list.find((s) => s.id === id);
+      if (!shortcut) return;
+      showModal(
+        t("shortcuts.editTitle", { name: shortcut.label }),
+        t("shortcuts.editDesc"),
+        `<div class="hotkey-capture-box" data-capture>${escapeHtml(t("shortcuts.pressKeys"))}</div>`,
+        [
+          { label: t("shortcuts.clear"), action: async () => {
+              const updated = list.map((s) => s.id === id ? { ...s, keys: [] } : s);
+              await api()?.SaveShortcuts?.(updated);
+              await refreshStore();
+              renderShortcuts(root);
+            }
+          },
+          { label: t("shortcuts.done"), primary: true },
+        ],
+      );
+      const captureBox = document.querySelector("[data-capture]");
+      if (captureBox) {
+        const handler = (e) => {
+          e.preventDefault();
+          const keys = [];
+          if (e.ctrlKey) keys.push("Ctrl");
+          if (e.shiftKey) keys.push("Shift");
+          if (e.altKey) keys.push("Alt");
+          if (e.metaKey) keys.push("Meta");
+          if (e.key && !["Control", "Shift", "Alt", "Meta"].includes(e.key)) {
+            keys.push(e.key.length === 1 ? e.key.toUpperCase() : e.key);
+          }
+          if (keys.length) {
+            const updated = list.map((s) => s.id === id ? { ...s, keys } : s);
+            api()?.SaveShortcuts?.(updated).then(async () => {
+              await refreshStore();
+              renderShortcuts(root);
+              const modal = document.querySelector(".modal-overlay");
+              if (modal) modal.remove();
+            });
+          }
+        };
+        captureBox.addEventListener("keydown", handler);
+        captureBox.setAttribute("tabindex", "0");
+        captureBox.focus();
+      }
+    }),
+  );
+  root.querySelectorAll("[data-delete-shortcut]").forEach((btn) =>
+    btn.addEventListener("click", async () => {
+      const id = btn.dataset.deleteShortcut;
+      const updated = list.filter((s) => s.id !== id);
+      await api()?.SaveShortcuts?.(updated);
+      await refreshStore();
+      renderShortcuts(root);
+    }),
+  );
 }
 
 function renderPlugins(root) {
-  const plugins = store.plugins || [];
-  const pluginRows = plugins
-    .map(
-      (p) => `
-    <div class="plugin-row">
-      <div class="plugin-icon ${p.id}">${escapeHtml(p.logoLetter || p.name.slice(0, 1).toUpperCase())}</div>
-      <div><div class="plugin-name">${escapeHtml(p.name)}</div><div class="plugin-desc">${escapeHtml(p.desc || "")}</div></div>
-      <div class="provider-row-actions">
-        ${p.installed ? `<span>${escapeHtml(t("plugins.installed"))}</span>` : `<span></span>`}
-      </div>
-    </div>`,
-    )
-    .join("");
   const servers = store.mcpServers || [];
-  const mcpRows = servers
-    .map(
-      (s) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">M</div>
-      <div><div class="plugin-name">${escapeHtml(s.name)}</div><div class="plugin-desc">${escapeHtml(s.transport)}${s.command ? " ? " + escapeHtml(s.command) : ""}${s.enabled ? "" : " ? " + t("plugins.disabled")}</div></div>
-      <div class="provider-row-actions">
-        <button type="button" data-edit-mcp="${s.id}">${escapeHtml(t("action.edit"))}</button>
-        <button type="button" data-delete-mcp="${s.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-      </div>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("plugins.title"))}
-    ${block(t("plugins.catalog"), [
-      `
-      <div class="plugin-list">${pluginRows || `<div class="settings-card site-empty">${escapeHtml(t("plugins.emptyCatalog"))}</div>`}</div>
-    `,
-    ])}
     ${block(t("plugins.mcpServers"), [
       `
-      <div class="plugin-list">${mcpRows || `<div class="settings-card site-empty">${escapeHtml(t("plugins.empty"))}</div>`}</div>
+      <div class="plugin-list">${servers.map((s) => `<div class="plugin-row"><div class="plugin-icon">M</div><div><div class="plugin-name">${escapeHtml(s.name)}</div><div class="plugin-desc">${escapeHtml(s.transport)}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("plugins.empty"))}</div>`}</div>
       ${button(t("plugins.addMcp"), "add-mcp", "primary")}
     `,
     ])}`;
   root
     .querySelector("[data-action='add-mcp']")
-    ?.addEventListener("click", () => showMcpForm(root));
-  root
-    .querySelectorAll("[data-edit-mcp]")
-    .forEach((b) =>
-      b.addEventListener("click", () => showMcpForm(root, b.dataset.editMcp)),
-    );
-  root.querySelectorAll("[data-delete-mcp]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm(t("plugins.deleteConfirm"))) return;
-      await api()?.DeleteMCPServer?.(b.dataset.deleteMcp);
-      await refreshStore();
-      renderPlugins(root);
-    }),
-  );
+    ?.addEventListener("click", () => {
+      showModal(
+        t("plugins.addMcpTitle"),
+        t("plugins.addMcpDesc"),
+        `
+      ${row(t("plugins.mcpName"), "", inputEl("name", "", "MCP server"))}
+      ${row(
+        t("plugins.mcpTransport"),
+        "",
+        selectEl(
+          "transport",
+          "stdio",
+          [
+            { value: "stdio", label: "stdio" },
+            { value: "http", label: "http" },
+            { value: "sse", label: "sse" },
+          ],
+          "wide",
+        ),
+      )}
+      ${row(t("plugins.mcpCommand"), "", inputEl("command", ""))}
+    `,
+        [
+          { label: t("action.cancel") },
+          {
+            label: t("action.save"),
+            primary: true,
+            action: async (modal) => {
+              const get = (k) =>
+                modal
+                  .querySelector(`[data-input='${k}'],[data-select='${k}']`)
+                  ?.value?.trim() || "";
+              const entry = {
+                name: get("name") || "MCP server",
+                transport: get("transport") || "stdio",
+                command: get("command"),
+                enabled: true,
+              };
+              await callAction(t("plugins.mcpSaved"), () =>
+                requireApi("SaveMCPServer").then((fn) => fn(entry)),
+              );
+              await refreshStore();
+              renderPlugins(root);
+            },
+          },
+        ],
+      );
+    });
 }
 
 function renderBrowser(root) {
   const b = pref("browser", {});
-  const status = store.browserStatus || {
-    sitePermissions: store.sitePermissions || [],
-  };
-  const siteRows = (status.sitePermissions || [])
-    .map(
-      (s) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">B</div>
-      <div><div class="plugin-name">${escapeHtml(s.origin)}</div><div class="plugin-desc">${escapeHtml(s.permission)}</div></div>
-      <button type="button" data-remove-site="${s.origin}">${escapeHtml(t("action.remove"))}</button>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("browser.title"))}
     ${block(t("browser.general"), [
@@ -1305,300 +1327,42 @@ function renderBrowser(root) {
           "wide",
         ),
       ),
-      row(
-        t("browser.downloads"),
-        t("browser.downloadsDesc"),
-        `<span>${escapeHtml(b.downloads || t("browser.notSet"))}</span>${button(t("browser.change"), "downloads-folder")}`,
-      ),
-      row(
-        t("browser.clear"),
-        t("browser.clearDesc"),
-        button(t("browser.clearBtn"), "browser-clear", "danger"),
-      ),
-    ])}
-    ${block(t("browser.permissions"), [
-      `
-      <div class="plugin-list">${siteRows || `<div class="settings-card site-empty">${escapeHtml(t("browser.noSites"))}</div>`}</div>
-      ${button(t("browser.addSite"), "add-site")}
-    `,
-    ])}
-    ${blockCustom(t("browser.devMode"), `<div class="risk-label">${escapeHtml(t("browser.elevated"))}</div><div class="settings-card">${row(t("browser.devMode"), t("browser.devModeDesc"), switchEl("developerMode", !!b.developerMode))}${row(t("browser.fullCdp"), t("browser.fullCdpDesc"), switchEl("fullCdpAccess", !!b.fullCdpAccess))}</div>`)}`;
+    ])}`;
   wireInputs(root, (patch) => savePreferences("browser", patch));
-  root
-    .querySelector("[data-action='downloads-folder']")
-    ?.addEventListener("click", async () => {
-      const folder = await api()?.PickDownloadsFolder?.();
-      if (folder) await savePreferences("browser", { downloads: folder });
-      renderBrowser(root);
-    });
-  root
-    .querySelector("[data-action='browser-clear']")
-    ?.addEventListener("click", async () => {
-      if (!confirm(t("browser.clearConfirm"))) return;
-      await callAction(t("browser.cleared"), () =>
-        requireApi("ClearBrowserData").then((fn) => fn()),
-      );
-    });
-  root
-    .querySelector("[data-action='add-site']")
-    ?.addEventListener("click", async () => {
-      const origin = prompt(t("browser.originPrompt"));
-      if (!origin) return;
-      store.sitePermissions =
-        (await api()?.AddSitePermission?.(origin, "allow")) || [];
-      store.browserStatus = await api()?.GetBrowserStatus?.();
-      renderBrowser(root);
-    });
-  root.querySelectorAll("[data-remove-site]").forEach((btn) =>
-    btn.addEventListener("click", async () => {
-      store.sitePermissions =
-        (await api()?.RemoveSitePermission?.(btn.dataset.removeSite)) || [];
-      store.browserStatus = await api()?.GetBrowserStatus?.();
-      renderBrowser(root);
-    }),
-  );
 }
 
 function renderComputerUse(root) {
   const c = pref("computerUse", {});
-  const status = store.computerUseStatus || {};
-  const apps = (status.allowedApps || c.allowlist || [])
-    .map(
-      (a) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">A</div>
-      <div><div class="plugin-name">${escapeHtml(a)}</div></div>
-      <button type="button" data-remove-app="${a}">${escapeHtml(t("action.remove"))}</button>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("computerUse.title"))}
-    ${block(t("computerUse.status"), [
-      `
-      <div class="plugin-row"><div class="plugin-icon">C</div><div><div class="plugin-name">${status.ok ? escapeHtml(t("computerUse.ready")) : escapeHtml(t("computerUse.notReady"))}</div><div class="plugin-desc">${escapeHtml(status.message || "")}</div></div></div>
-    `,
-    ])}
     ${block(t("computerUse.permissions"), [
       row(
         t("computerUse.anyApp"),
         t("computerUse.anyAppDesc"),
         switchEl("anyApp", !!c.anyApp),
       ),
-    ])}
-    ${block(t("computerUse.allowlist"), [
-      `
-      <div class="plugin-list">${apps || `<div class="settings-card site-empty">${escapeHtml(t("computerUse.empty"))}</div>`}</div>
-      ${button(t("computerUse.addApp"), "add-app")}
-    `,
     ])}`;
   wireInputs(root, (patch) => savePreferences("computerUse", patch));
-  root
-    .querySelector("[data-action='add-app']")
-    ?.addEventListener("click", async () => {
-      const app = await api()?.PickAllowedApp?.();
-      if (!app) return;
-      const list = new Set(c.allowlist || []);
-      list.add(app);
-      await savePreferences("computerUse", { allowlist: Array.from(list) });
-      renderComputerUse(root);
-    });
-  root.querySelectorAll("[data-remove-app]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const list = (c.allowlist || []).filter((x) => x !== b.dataset.removeApp);
-      await savePreferences("computerUse", { allowlist: list });
-      renderComputerUse(root);
-    }),
-  );
 }
 
 function renderHooks(root) {
   const hooks = store.hooks || [];
-  const rows = hooks
-    .map(
-      (h) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">H</div>
-      <div><div class="plugin-name">${escapeHtml(h.name || h.event)}</div><div class="plugin-desc">${escapeHtml(h.command || "")}</div></div>
-      <div class="provider-row-actions">
-        <button type="button" data-edit-hook="${h.id}">${escapeHtml(t("action.edit"))}</button>
-        <button type="button" data-delete-hook="${h.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-      </div>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("hooks.title"))}
-    ${block(t("hooks.list"), [
-      `
-      <div class="plugin-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("hooks.empty"))}</div>`}</div>
-      ${button(t("hooks.add"), "add-hook", "primary")}
-    `,
-    ])}`;
-  root
-    .querySelector("[data-action='add-hook']")
-    ?.addEventListener("click", () => showHookForm(root));
-  root
-    .querySelectorAll("[data-edit-hook]")
-    .forEach((b) =>
-      b.addEventListener("click", () => showHookForm(root, b.dataset.editHook)),
-    );
-  root.querySelectorAll("[data-delete-hook]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm(t("hooks.deleteConfirm"))) return;
-      await api()?.DeleteHook?.(b.dataset.deleteHook);
-      await refreshStore();
-      renderHooks(root);
-    }),
-  );
-}
-
-function showHookForm(root, id) {
-  const existing = id ? (store.hooks || []).find((h) => h.id === id) : null;
-  showModal(
-    existing ? t("hooks.edit") : t("hooks.add"),
-    t("hooks.formDesc"),
-    `
-    ${row(t("hooks.name"), "", inputEl("name", existing?.name || ""))}
-    ${row(
-      t("hooks.event"),
-      "",
-      selectEl(
-        "event",
-        existing?.event || "before-turn",
-        [
-          { value: "before-turn", label: t("hooks.beforeTurn") },
-          { value: "after-turn", label: t("hooks.afterTurn") },
-        ],
-        "wide",
-      ),
-    )}
-    ${row(t("hooks.command"), "", inputEl("command", existing?.command || ""))}
-  `,
-    [
-      { label: t("action.cancel") },
-      {
-        label: t("action.save"),
-        primary: true,
-        action: async (modal) => {
-          const get = (k) =>
-            modal
-              .querySelector(`[data-input='${k}'],[data-select='${k}']`)
-              ?.value?.trim() || "";
-          const entry = {
-            id: existing?.id || undefined,
-            name: get("name") || "Hook",
-            event: get("event") || "before-turn",
-            command: get("command"),
-          };
-          await callAction(t("hooks.saved"), () =>
-            requireApi("SaveHook").then((fn) => fn(entry)),
-          );
-          await refreshStore();
-          renderHooks(root);
-        },
-      },
-    ],
-  );
-}
-
-function showConnectionForm(root, id) {
-  const existing = id
-    ? (store.connections || []).find((c) => c.id === id)
-    : null;
-  showModal(
-    existing ? t("connections.edit") : t("connections.add"),
-    t("connections.formDesc"),
-    `
-    ${row(t("connections.name"), "", inputEl("name", existing?.name || ""))}
-    ${row(t("connections.host"), "", inputEl("host", existing?.host || ""))}
-    ${row(t("connections.user"), "", inputEl("user", existing?.user || ""))}
-    ${row(t("connections.keyPath"), "", inputEl("keyPath", existing?.keyPath || ""))}
-  `,
-    [
-      { label: t("action.cancel") },
-      {
-        label: t("action.save"),
-        primary: true,
-        action: async (modal) => {
-          const get = (k) =>
-            modal.querySelector(`[data-input='${k}']`)?.value?.trim() || "";
-          const entry = {
-            id: existing?.id || undefined,
-            name: get("name") || "Connection",
-            host: get("host"),
-            user: get("user"),
-            keyPath: get("keyPath"),
-          };
-          await callAction(t("connections.saved"), () =>
-            requireApi("SaveConnections").then((fn) =>
-              fn([
-                ...(store.connections || []).filter((c) => c.id !== entry.id),
-                entry,
-              ]),
-            ),
-          );
-          await refreshStore();
-          renderConnections(root);
-        },
-      },
-    ],
-  );
+    ${block(t("hooks.list"), [`<div class="hooks-list">${hooks.map((h) => `<div class="plugin-row"><div class="plugin-icon">H</div><div><div class="plugin-name">${escapeHtml(h.name || h.event)}</div><div class="plugin-desc">${escapeHtml(h.command || "")}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("hooks.empty"))}</div>`}</div>`])}`;
 }
 
 function renderConnections(root) {
   const conns = store.connections || [];
-  const rows = conns
-    .map(
-      (c) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">C</div>
-      <div><div class="plugin-name">${escapeHtml(c.name || c.host)}</div><div class="plugin-desc">${escapeHtml(c.user || "")}@${escapeHtml(c.host || "")}</div></div>
-      <div class="provider-row-actions">
-        <button type="button" data-edit-conn="${c.id}">${escapeHtml(t("action.edit"))}</button>
-        <button type="button" data-delete-conn="${c.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-      </div>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("connections.title"))}
-    ${block(t("connections.list"), [
-      `
-      <div class="plugin-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("connections.empty"))}</div>`}</div>
-      ${button(t("connections.add"), "add-conn", "primary")}
-    `,
-    ])}`;
-  root
-    .querySelector("[data-action='add-conn']")
-    ?.addEventListener("click", () => showConnectionForm(root));
-  root
-    .querySelectorAll("[data-edit-conn]")
-    .forEach((b) =>
-      b.addEventListener("click", () =>
-        showConnectionForm(root, b.dataset.editConn),
-      ),
-    );
-  root.querySelectorAll("[data-delete-conn]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm(t("connections.deleteConfirm"))) return;
-      await api()?.DeleteConnection?.(b.dataset.deleteConn);
-      await refreshStore();
-      renderConnections(root);
-    }),
-  );
+    ${block(t("connections.list"), [`<div class="connections-list">${conns.map((c) => `<div class="plugin-row"><div class="plugin-icon">C</div><div><div class="plugin-name">${escapeHtml(c.name || c.host)}</div><div class="plugin-desc">${escapeHtml(c.user || "")}@${escapeHtml(c.host || "")}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("connections.empty"))}</div>`}</div>`])}`;
 }
 
 function renderGit(root) {
   const g = pref("git", {});
-  const status = store.gitStatus || {};
   root.innerHTML = `
     ${pageHead(t("git.title"))}
-    ${block(t("git.status"), [
-      `
-      <div class="plugin-row"><div class="plugin-icon">G</div><div><div class="plugin-name">${escapeHtml(status.branch || "main")}</div><div class="plugin-desc">${escapeHtml(status.path || "")}</div></div></div>
-    `,
-    ])}
     ${block(t("git.prefs"), [
       row(
         t("git.branchPrefix"),
@@ -1629,75 +1393,19 @@ function renderGit(root) {
         t("git.draftPRDesc"),
         switchEl("draftPR", !!g.draftPR),
       ),
-      row(
-        t("git.commitInstructions"),
-        t("git.commitInstructionsDesc"),
-        `<textarea class="settings-input" data-input="commitInstructions" rows="3">${escapeHtml(g.commitInstructions || "")}</textarea>`,
-      ),
     ])}`;
   wireInputs(root, (patch) => savePreferences("git", patch));
 }
 
 function renderEnvironments(root) {
   const env = pref("environments", { projects: [] });
-  const rows = (env.projects || [])
-    .map(
-      (p) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">E</div>
-      <div><div class="plugin-name">${escapeHtml(p.name)}</div><div class="plugin-desc">${escapeHtml(p.path || "")}</div></div>
-      <div class="provider-row-actions">
-        <button type="button" data-edit-env="${p.id}">${escapeHtml(t("action.edit"))}</button>
-        <button type="button" data-delete-env="${p.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-      </div>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("environments.title"))}
-    ${block(t("environments.projects"), [
-      `
-      <div class="plugin-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("environments.empty"))}</div>`}</div>
-      ${button(t("environments.add"), "add-env", "primary")}
-    `,
-    ])}`;
-  root
-    .querySelector("[data-action='add-env']")
-    ?.addEventListener("click", async () => {
-      const name = prompt(t("environments.namePrompt"));
-      if (!name) return;
-      const folder = await api()?.PickProjectFolder?.();
-      if (!folder) return;
-      const projects = [
-        ...(env.projects || []),
-        { id: crypto.randomUUID(), name, path: folder.path },
-      ];
-      await savePreferences("environments", { projects });
-      renderEnvironments(root);
-    });
-  root.querySelectorAll("[data-delete-env]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      const projects = (env.projects || []).filter(
-        (p) => p.id !== b.dataset.deleteEnv,
-      );
-      await savePreferences("environments", { projects });
-      renderEnvironments(root);
-    }),
-  );
+    ${block(t("environments.projects"), [`<div class="env-list">${(env.projects || []).map((p) => `<div class="plugin-row"><div class="plugin-icon">E</div><div><div class="plugin-name">${escapeHtml(p.name)}</div><div class="plugin-desc">${escapeHtml(p.path || "")}</div></div></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("environments.empty"))}</div>`}</div>`])}`;
 }
 
 function renderWorktrees(root) {
   const w = pref("worktrees", {});
-  const rows = (store.worktrees || [])
-    .map(
-      (w) => `
-    <div class="plugin-row">
-      <div class="plugin-icon">W</div>
-      <div><div class="plugin-name">${escapeHtml(w.branch || w.status || "worktree")}</div><div class="plugin-desc">${escapeHtml(w.path)}</div></div>
-      <span class="plugin-desc">${escapeHtml(w.status || "active")}</span>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("worktrees.title"))}
     ${block(t("worktrees.root"), [
@@ -1707,11 +1415,7 @@ function renderWorktrees(root) {
       ${button(t("worktrees.refresh"), "refresh-worktrees")}
     `,
     ])}
-    ${block(t("worktrees.list"), [
-      `
-      <div class="plugin-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("worktrees.empty"))}</div>`}</div>
-    `,
-    ])}`;
+    ${block(t("worktrees.list"), [`<div class="worktree-list">${(store.worktrees || []).map((w) => `<div class="plugin-row"><div class="plugin-icon">W</div><div><div class="plugin-name">${escapeHtml(w.branch || w.status || "worktree")}</div><div class="plugin-desc">${escapeHtml(w.path)}</div></div><span>${escapeHtml(w.status || "active")}</span></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("worktrees.empty"))}</div>`}</div>`])}`;
   root
     .querySelector("[data-action='pick-root']")
     ?.addEventListener("click", async () => {
@@ -1729,41 +1433,14 @@ function renderWorktrees(root) {
 
 function renderArchived(root) {
   const list = store.archived || [];
-  const q = archivedSearchValue.toLowerCase();
-  const filtered = list.filter(
-    (s) => !q || (s.title || "").toLowerCase().includes(q),
-  );
-  const rows = filtered
-    .map(
-      (s) => `
-    <div class="archived-item">
-      <div>
-        <div class="archived-item-title">${escapeHtml(s.title || t("archived.untitled"))}</div>
-        <div class="archived-item-date">${escapeHtml(s.projectName || "")}</div>
-      </div>
-      <div class="provider-row-actions">
-        <button type="button" data-unarchive="${s.id}">${escapeHtml(t("archived.unarchive"))}</button>
-        <button type="button" data-delete-archived="${s.id}" class="danger">${escapeHtml(t("action.delete"))}</button>
-      </div>
-    </div>`,
-    )
-    .join("");
   root.innerHTML = `
     ${pageHead(t("archived.title"))}
     ${block(t("archived.list"), [
       `
-      <label class="archived-search">
-        <svg viewBox="0 0 18 18"><circle cx="7.7" cy="7.7" r="4.45"/><path d="m11 11 3.45 3.45"/></svg>
-        <input id="archived-search" placeholder="${escapeHtml(t("archived.search"))}" value="${escapeHtml(archivedSearchValue)}" />
-      </label>
-      <div class="archived-list">${rows || `<div class="settings-card site-empty">${escapeHtml(t("archived.empty"))}</div>`}</div>
+      <div class="archived-list">${list.map((s) => `<div class="archived-item"><span>${escapeHtml(s.title || t("archived.untitled"))}</span><button type="button" data-unarchive="${s.id}">${escapeHtml(t("archived.unarchive"))}</button></div>`).join("") || `<div class="settings-card site-empty">${escapeHtml(t("archived.empty"))}</div>`}</div>
       ${button(t("archived.deleteAll"), "delete-all-archived", "danger")}
     `,
     ])}`;
-  root.querySelector("#archived-search")?.addEventListener("input", (e) => {
-    archivedSearchValue = e.target.value;
-    renderArchived(root);
-  });
   root
     .querySelector("[data-action='delete-all-archived']")
     ?.addEventListener("click", async () => {
@@ -1772,14 +1449,6 @@ function renderArchived(root) {
       await refreshStore();
       renderArchived(root);
     });
-  root.querySelectorAll("[data-delete-archived]").forEach((b) =>
-    b.addEventListener("click", async () => {
-      if (!confirm(t("archived.deleteOneConfirm"))) return;
-      await api()?.DeleteArchivedSession?.(b.dataset.deleteArchived);
-      await refreshStore();
-      renderArchived(root);
-    }),
-  );
   root.querySelectorAll("[data-unarchive]").forEach((b) =>
     b.addEventListener("click", async () => {
       await api()?.UnarchiveSession?.(b.dataset.unarchive);

@@ -488,6 +488,31 @@ export namespace lsp {
 
 }
 
+export namespace main {
+	
+	export class FileEntry {
+	    name: string;
+	    path: string;
+	    absPath: string;
+	    isDirectory: boolean;
+	    ext: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new FileEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.absPath = source["absPath"];
+	        this.isDirectory = source["isDirectory"];
+	        this.ext = source["ext"];
+	    }
+	}
+
+}
+
 export namespace mcp {
 	
 	export class LocalStatus {
@@ -1061,6 +1086,10 @@ export namespace store {
 	    parts: MessagePart[];
 	    createdAt: number;
 	    durationMs?: number;
+	    model?: string;
+	    source?: string;
+	    tokensIn?: number;
+	    tokensOut?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Message(source);
@@ -1073,6 +1102,10 @@ export namespace store {
 	        this.parts = this.convertValues(source["parts"], MessagePart);
 	        this.createdAt = source["createdAt"];
 	        this.durationMs = source["durationMs"];
+	        this.model = source["model"];
+	        this.source = source["source"];
+	        this.tokensIn = source["tokensIn"];
+	        this.tokensOut = source["tokensOut"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1558,6 +1591,7 @@ export namespace store {
 	    defaultPermissions: string;
 	    autoReview: boolean;
 	    fullAccess: boolean;
+	    dataDir?: string;
 	    activeProviderId: string;
 	    activeModel: string;
 	    activeSessionId?: string;
@@ -1587,6 +1621,7 @@ export namespace store {
 	        this.defaultPermissions = source["defaultPermissions"];
 	        this.autoReview = source["autoReview"];
 	        this.fullAccess = source["fullAccess"];
+	        this.dataDir = source["dataDir"];
 	        this.activeProviderId = source["activeProviderId"];
 	        this.activeModel = source["activeModel"];
 	        this.activeSessionId = source["activeSessionId"];

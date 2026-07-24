@@ -2,8 +2,7 @@
 // long-lived shell process keyed by an arbitrary ID; callers write input and
 // read accumulated output on demand. This replaces the one-shot exec.Command
 // shell in internal/tools with a stateful terminal that keeps environment,
-// working directory, and history across multiple invocations — mirroring
-// anyboxagent's node-pty backed persistent shell.
+// working directory, and history across multiple invocations.
 //
 // The actual pseudo-terminal backend is platform-specific:
 //   - Windows: ConPTY via github.com/UserExistsError/conpty
